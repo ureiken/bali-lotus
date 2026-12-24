@@ -11,16 +11,10 @@
 <link rel="preload" href="assets/cormorant.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="takeout.css">
+<link rel="stylesheet" href="consent.css">
 <script src="site-config.js"></script>
 <script>/* Commande en ligne : visible seulement si takeoutEnabled vaut true / online takeout shown only when takeoutEnabled is true */if(window.BL_CONFIG&&window.BL_CONFIG.takeoutEnabled===true)document.documentElement.classList.add("takeout-on");</script>
-  <!-- Google tag (gtag.js) -->
-  <script async src="https://www.googletagmanager.com/gtag/js?id=G-LJ3X86DPNV"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-    gtag('config', 'G-LJ3X86DPNV');
-  </script>
+<!-- Google Analytics (G-LJ3X86DPNV) : chargé par consent.js seulement après consentement (Loi 25) / loaded by consent.js only after consent (Law 25) -->
 <link rel="canonical" href="https://bali-lotus.com/">
 <meta property="og:type" content="restaurant">
 <meta property="og:locale" content="fr_CA">
@@ -311,12 +305,55 @@
     <a href="#heures"><span data-l="fr">Heures</span><span data-l="en">Hours</span></a>
   </div>
   <small>© <span id="year">2026</span> Restaurant Bali Lotus</small>
+  <div class="legal">
+    <button type="button" data-privacy-open><span data-l="fr">Confidentialité</span><span data-l="en">Privacy</span></button>
+    <button type="button" data-cookies-open><span data-l="fr">Témoins</span><span data-l="en">Cookies</span></button>
+  </div>
 </footer>
 
+
+
+<!-- Cookie consent (Loi 25 / Law 25) : Google Analytics ne se charge qu'après « Accepter » / GA loads only after "Accept" -->
+<div class="cookie-banner" id="cookie-banner" role="region" aria-labelledby="cc-title" hidden>
+  <div class="cc-inner">
+    <div class="cc-text">
+      <p class="cc-title" id="cc-title"><span data-l="fr">Votre vie privée</span><span data-l="en">Your privacy</span></p>
+      <p><span data-l="fr">Avec votre accord, ce site utilise des témoins d'analyse facultatifs (Google Analytics) pour comprendre les visites et améliorer le site. Rien n'est mesuré sans votre consentement.</span><span data-l="en">With your permission, this site uses optional analytics cookies (Google Analytics) to understand visits and improve the site. Nothing is tracked unless you accept.</span> <button type="button" class="cc-link" data-privacy-open><span data-l="fr">Politique de confidentialité</span><span data-l="en">Privacy policy</span></button></p>
+      <p class="cc-state" data-consent-state="accepted" hidden><span data-l="fr">Votre choix actuel : accepté.</span><span data-l="en">Your current choice: accepted.</span></p>
+      <p class="cc-state" data-consent-state="declined" hidden><span data-l="fr">Votre choix actuel : refusé.</span><span data-l="en">Your current choice: declined.</span></p>
+    </div>
+    <div class="cc-actions">
+      <button type="button" class="cc-btn" data-consent-decline><span data-l="fr">Refuser</span><span data-l="en">Decline</span></button>
+      <button type="button" class="cc-btn" data-consent-accept><span data-l="fr">Accepter</span><span data-l="en">Accept</span></button>
+    </div>
+  </div>
+</div>
+
+<div class="pp-overlay" id="privacy-modal" hidden>
+  <div class="pp-dialog" role="dialog" aria-modal="true" aria-labelledby="pp-title">
+    <button type="button" class="pp-close" data-privacy-close aria-label="Fermer / Close">×</button>
+    <h2 id="pp-title"><span data-l="fr">Politique de confidentialité</span><span data-l="en">Privacy policy</span></h2>
+    <p class="pp-updated"><span data-l="fr">Restaurant Bali-Lotus — conforme à la Loi 25 du Québec</span><span data-l="en">Restaurant Bali-Lotus — in line with Quebec's Law 25</span></p>
+
+    <h3><span data-l="fr">Données recueillies</span><span data-l="en">Data collected</span></h3>
+    <p><span data-l="fr">Ce site peut recueillir des statistiques de visite anonymes (pages consultées, provenance, type d'appareil, clics sur « Appeler », « Itinéraire » ou Facebook) au moyen de Google Analytics, uniquement si vous y consentez. Sans votre consentement, aucune donnée d'analyse n'est recueillie et aucun témoin Google Analytics n'est déposé.</span><span data-l="en">This site may collect anonymous visit statistics (pages viewed, traffic source, device type, clicks on “Call”, “Directions” or Facebook) through Google Analytics, only if you consent. Without your consent, no analytics data is collected and no Google Analytics cookies are set.</span></p>
+    <p><span data-l="fr">Nous ne vendons ni ne louons aucune donnée personnelle. Votre choix de langue et votre choix concernant les témoins sont conservés uniquement dans votre navigateur.</span><span data-l="en">We do not sell or rent any personal data. Your language choice and your cookie choice are stored only in your browser.</span></p>
+
+    <h3><span data-l="fr">Retirer votre consentement</span><span data-l="en">Withdrawing your consent</span></h3>
+    <p><span data-l="fr">Vous pouvez changer d'avis en tout temps en cliquant sur « Témoins » au bas de la page. Si vous refusez après avoir accepté, les témoins Google Analytics sont supprimés et la mesure est désactivée.</span><span data-l="en">You can change your mind at any time by clicking “Cookies” at the bottom of the page. If you decline after having accepted, the Google Analytics cookies are deleted and tracking is disabled.</span></p>
+
+    <h3><span data-l="fr">Responsable de la protection des renseignements personnels</span><span data-l="en">Person responsible for the protection of personal information</span></h3>
+    <address>Restaurant Bali-Lotus<br>3185, chemin Sainte-Foy, Québec (Québec) G1X 1R3<br><a href="tel:+14186566667">418 656-6667</a></address>
+    <p style="margin-top:8px"><span data-l="fr">Pour toute question ou demande concernant vos renseignements personnels, communiquez avec nous par téléphone.</span><span data-l="en">For any question or request about your personal information, please contact us by phone.</span></p>
+
+    <div class="pp-actions"><button type="button" class="cc-btn" data-privacy-close><span data-l="fr">Fermer</span><span data-l="en">Close</span></button></div>
+  </div>
+</div>
 
 <script src="menu-data.js"></script>
 <script src="site-config.js"></script>
 <script src="app.js"></script>
 <script src="takeout.js"></script>
+<script src="consent.js"></script>
 </body>
 </html>
