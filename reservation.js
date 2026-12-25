@@ -205,6 +205,21 @@
     }).format(date);
   }
 
+  function addOneCalendarMonth(dateStr) {
+    var bits = dateStr.split("-").map(Number);
+    var targetIndex = bits[1]; // next month, 0-based
+    var year = bits[0] + Math.floor(targetIndex / 12);
+    var month = (targetIndex % 12) + 1;
+    var lastDay = new Date(Date.UTC(year, month, 0, 17)).getUTCDate();
+    var day = Math.min(bits[2], lastDay);
+    return year + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+  }
+
+  // Public online booking window: up to 1 calendar month ahead (America/Toronto), inclusive.
+  function maxOnlineDate() {
+    return addOneCalendarMonth(torontoToday());
+  }
+
   function addDays(dateStr, days) {
     var bits = dateStr.split("-").map(Number);
     var date = new Date(Date.UTC(bits[0], bits[1] - 1, bits[2] + days, 17));
@@ -218,6 +233,7 @@
 
   function isClosedDay(dateStr) {
     if (!dateStr || dateStr < torontoToday()) return true;
+    if (dateStr > maxOnlineDate()) return true;
     if (!isDiningDay(dateStr)) return true;
     return dateStr === torontoToday() && torontoNowTime() >= "17:00";
   }
@@ -251,6 +267,8 @@
     var weekdays = lang() === "fr" ? ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     var todayBits = today.split("-").map(Number);
     var atFirstMonth = state.calYear < todayBits[0] || (state.calYear === todayBits[0] && state.calMonth <= todayBits[1] - 1);
+    var maxBits = maxOnlineDate().split("-").map(Number);
+    var atLastMonth = state.calYear > maxBits[0] || (state.calYear === maxBits[0] && state.calMonth >= maxBits[1] - 1);
     els.calendar.innerHTML = "";
     var head = document.createElement("div");
     head.className = "cal-head";
@@ -273,6 +291,7 @@
     next.className = "cal-nav";
     next.textContent = "›";
     next.setAttribute("aria-label", t("Mois suivant", "Next month"));
+    next.disabled = atLastMonth;
     next.addEventListener("click", function () {
       state.calMonth += 1;
       if (state.calMonth > 11) { state.calMonth = 0; state.calYear += 1; }
@@ -363,6 +382,10 @@
     if (reason === "holiday") return t("Fermé pour les Fêtes.", "Closed for the holidays.");
     if (reason === "weekly_closed") return t("Fermé le lundi et le mardi.", "Closed Mondays & Tuesdays.");
     if (reason === "past") return t("Cette date est déjà passée.", "That date has already passed.");
+    if (reason === "too_far_ahead") return t(
+      "Les réservations en ligne se font au maximum 1 mois à l'avance. Pour une date plus éloignée, veuillez appeler le 418 656-6667.",
+      "Online reservations can be made up to 1 month in advance. For a later date, please call 418 656-6667."
+    );
     if (reason === "same_day_cutoff") return t(
       "Les réservations en ligne pour ce soir ferment à 17 h 00. Pour une table ce soir, veuillez appeler au 418 656-6667.",
       "Online reservations for tonight close at 5:00 PM. To reserve a table for tonight, please call us at 418 656-6667."
@@ -489,7 +512,7 @@
         state.slots = (data.slots || []).filter(function (slot) { return slot <= "20:00"; });
         state.closed = !!data.closed || !state.slots.length;
         state.reason = data.reason || (state.slots.length ? null : "weekly_closed");
-        if (data.reason === "holiday" || data.reason === "weekly_closed" || data.reason === "past" || data.reason === "same_day_cutoff") state.closed = true;
+        if (data.reason === "holiday" || data.reason === "weekly_closed" || data.reason === "past" || data.reason === "same_day_cutoff" || data.reason === "too_far_ahead") state.closed = true;
         renderSlots();
       })
       .catch(function () {
