@@ -20,8 +20,12 @@ window.BL_CONFIG = {
   // closed: true affiche « Fermé » / « Closed ».
   hours: [
     { days: ["Lundi et mardi", "Monday & Tuesday"], closed: true },
-    { days: ["Mercredi au dimanche", "Wednesday to Sunday"],
-      time: ["Souper seulement, de 17 h à 22 h", "Dinner only, 5 PM to 10 PM"] }
+    { days: ["Mercredi et jeudi", "Wednesday & Thursday"],
+      time: ["Souper seulement, de 17 h à 21 h", "Dinner only, 5 PM to 9 PM"] },
+    { days: ["Vendredi et samedi", "Friday & Saturday"],
+      time: ["Souper seulement, de 17 h à 22 h", "Dinner only, 5 PM to 10 PM"] },
+    { days: ["Dimanche", "Sunday"],
+      time: ["Souper seulement, de 17 h à 21 h", "Dinner only, 5 PM to 9 PM"] }
   ],
 
   // Horaire des Fêtes : avis affiché sous les heures jusqu'à la fin de la journée « until » (incluse).
