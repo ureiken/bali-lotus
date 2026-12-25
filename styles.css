@@ -230,3 +230,15 @@ section{position:relative}
 /* header order on desktop: brand · nav · language */
 @media (min-width:900px){.site-header .nav{order:2;margin-left:auto}.header-right{order:3}}
 .lang button{min-height:44px;min-width:46px}
+
+/* ---------- Facebook button at top of mobile menu ---------- */
+.nav .nav-fb{display:none}
+@media (max-width:899px){
+  .nav a.nav-fb{display:flex;align-items:center;justify-content:center;width:100%;min-height:0;padding:6px 0 16px;margin:0 0 6px;border-radius:0;border-bottom:1px solid rgba(216,185,138,.16);background:transparent;opacity:1;-webkit-tap-highlight-color:transparent}
+  .nav-fb-btn{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;background:rgba(244,236,226,.08);border:1px solid rgba(216,185,138,.16);color:var(--ink);transition:background .2s,border-color .2s,color .2s,transform .2s}
+  .nav-fb-btn svg{display:block;width:24px;height:24px}
+  .nav a.nav-fb:hover .nav-fb-btn,.nav a.nav-fb:focus-visible .nav-fb-btn{background:rgba(216,185,138,.22);border-color:rgba(216,185,138,.48);color:var(--gold-soft)}
+  .nav a.nav-fb:active .nav-fb-btn{background:rgba(216,185,138,.30);border-color:rgba(216,185,138,.55);color:var(--gold-soft);transform:scale(.96)}
+  .nav a.nav-fb:focus-visible{outline:none}
+  .nav a.nav-fb:focus-visible .nav-fb-btn{outline:2px solid var(--gold-soft);outline-offset:3px}
+}
