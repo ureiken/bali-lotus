@@ -438,7 +438,7 @@
   function setBookingLocked(locked) {
     els.booking.classList.toggle("is-closed", locked);
     ["res-name", "res-phone", "res-email", "res-notes"].forEach(function (id) {
-      document.getElementById(id).disabled = locked;
+      var el = document.getElementById(id); if (el) el.disabled = locked;
     });
     els.submit.disabled = locked;
     Array.prototype.forEach.call(els.slots.querySelectorAll("button"), function (btn) {
