@@ -270,13 +270,10 @@
             <label><span data-l="fr">Courriel (facultatif)</span><span data-l="en">Email (optional)</span><input id="res-email" name="email" type="email" autocomplete="email"></label>
             <label><span data-l="fr">Demandes spéciales ou allergies (facultatif)</span><span data-l="en">Special requests or allergies (optional)</span><textarea id="res-notes" name="notes" rows="3"></textarea></label>
             <p class="res-note"><span data-l="fr">Vos coordonnées servent uniquement à cette réservation.</span><span data-l="en">Your details are used only for this reservation.</span></p>
-            <div class="challenge" id="challenge-box">
+            <div class="challenge turnstile-box" id="challenge-box">
               <p class="res-label"><span data-l="fr">Vérification</span><span data-l="en">Verification</span></p>
-              <p class="challenge-prompt" id="challenge-prompt"></p>
-              <div class="challenge-row">
-                <label class="challenge-answer"><span data-l="fr">Votre réponse</span><span data-l="en">Your answer</span><input id="challenge-answer" name="challengeAnswer" type="text" inputmode="numeric" autocomplete="off" required aria-describedby="challenge-answer-error"><span class="field-error" id="challenge-answer-error" role="alert" hidden></span></label>
-                <button type="button" class="btn btn-ghost" id="challenge-refresh"><span data-l="fr">Actualiser</span><span data-l="en">Refresh</span></button>
-              </div>
+              <div id="turnstile-container" class="turnstile-container"></div>
+              <span class="field-error" id="turnstile-error" role="alert" hidden></span>
             </div>
             <p class="res-note pending-note"><span data-l="fr">Votre demande sera en attente et ne sera pas confirmée tant que nous ne vous aurons pas envoyé un SMS ou rappelé pour confirmer.</span><span data-l="en">Your request will be pending and will not be confirmed until we send you an SMS or call you back to confirm.</span></p>
             <p class="res-error" id="res-error" role="alert" hidden></p>
@@ -432,6 +429,7 @@
 <script src="app.js"></script>
 <script src="takeout.js"></script>
 <script src="consent.js"></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 <script src="reservation.js"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@
   var section = document.getElementById("reservation");
   if (!section) return;
 
-  var state = { party: null, date: "", time: "", slots: [], closed: false, reason: null, reservation: null, challenge: null, calYear: 0, calMonth: 0 };
+  var state = { party: null, date: "", time: "", slots: [], closed: false, reason: null, reservation: null, calYear: 0, calMonth: 0 };
   var HOLIDAYS = { "2026-12-23": true, "2026-12-24": true, "2026-12-25": true };
   var els = {
     party: document.getElementById("party-row"),
@@ -18,9 +18,8 @@
     error: document.getElementById("res-error"),
     confirm: document.getElementById("confirm-card"),
     submit: document.getElementById("res-submit"),
-    prompt: document.getElementById("challenge-prompt"),
-    answer: document.getElementById("challenge-answer"),
-    refresh: document.getElementById("challenge-refresh"),
+    turnstileBox: document.getElementById("challenge-box"),
+    turnstile: document.getElementById("turnstile-container"),
   };
 
   function lang() { return document.documentElement.lang === "en" ? "en" : "fr"; }
@@ -54,8 +53,8 @@
     if (key === "name") return t("Veuillez entrer votre nom.", "Please enter your name.");
     if (key === "phone-missing") return t("Veuillez entrer votre numéro de téléphone (10 chiffres, ex. 418 555-1234).", "Please enter your phone number (10 digits, e.g. 418 555-1234).");
     if (key === "phone-invalid") return t("Format de téléphone invalide : veuillez entrer 10 chiffres (indicatif régional + 7 chiffres, ex. 418 555-1234).", "Invalid phone format: please enter 10 digits (area code + 7 digits, e.g. 418 555-1234).");
-    if (key === "verification-missing") return t("Veuillez répondre à la question de vérification.", "Please answer the verification question.");
-    if (key === "verification-wrong") return t("La réponse de vérification est incorrecte.", "The verification answer is incorrect.");
+    if (key === "verification-missing") return t("Veuillez compléter la vérification de sécurité.", "Please complete the security verification.");
+    if (key === "verification-wrong" || key === "turnstile_failed" || key === "turnstile_missing") return t("La vérification de sécurité a échoué. Veuillez la refaire et réessayer.", "The security verification failed. Please complete it again and retry.");
     if (key === "date") return t("Veuillez choisir une date.", "Please choose a date.");
     if (key === "time") return t("Veuillez choisir une heure.", "Please choose a time.");
     if (key === "challenge_missing") return t("La question de vérification est manquante. Actualisez-la et réessayez.", "The verification question is missing. Refresh it and try again.");
@@ -71,7 +70,7 @@
     if (field === "time") return els.slots;
     if (field === "name") return document.getElementById("res-name");
     if (field === "phone") return document.getElementById("res-phone");
-    return els.answer;
+    return els.turnstileBox;
   }
 
   function fieldErrorEl(field) {
@@ -79,7 +78,7 @@
     if (field === "time") return document.getElementById("res-time-error");
     if (field === "name") return document.getElementById("res-name-error");
     if (field === "phone") return document.getElementById("res-phone-error");
-    return document.getElementById("challenge-answer-error");
+    return document.getElementById("turnstile-error");
   }
 
   function renderFieldError(field) {
@@ -387,41 +386,60 @@
         renderCalendar();
         loadSlots();
       }
-      loadChallenge();
+      renderTurnstile(false);
     }
   }
 
-  function renderChallenge() {
-    if (!state.challenge) {
-      els.prompt.textContent = t("Chargement de la vérification…", "Loading the check…");
+  var turnstileWidgetId = null;
+  var turnstileToken = "";
+  var turnstileLang = null;
+  var turnstileTries = 0;
+
+  function renderTurnstile(force) {
+    if (!els.turnstile) return;
+    if (!window.turnstile || typeof window.turnstile.render !== "function") {
+      if (turnstileTries++ < 100) setTimeout(function () { renderTurnstile(force); }, 150);
       return;
     }
-    els.prompt.textContent = state.challenge.prompt[lang()] || state.challenge.prompt.fr;
+    var current = lang();
+    if (!force && turnstileWidgetId !== null && turnstileLang === current) return;
+    if (turnstileWidgetId !== null) {
+      try { window.turnstile.remove(turnstileWidgetId); } catch (e) {}
+      turnstileWidgetId = null;
+    }
+    turnstileToken = "";
+    els.turnstile.innerHTML = "";
+    turnstileLang = current;
+    try {
+      turnstileWidgetId = window.turnstile.render(els.turnstile, {
+        sitekey: "0x4AAAAAAHBfOxkgtehFj9zy",
+        theme: "dark",
+        action: "reservation",
+        language: current,
+        callback: function (token) {
+          turnstileToken = typeof token === "string" ? token : "";
+          if (turnstileToken) clearFieldError("verification");
+        },
+        "expired-callback": function () { turnstileToken = ""; },
+        "error-callback": function () { turnstileToken = ""; },
+      });
+    } catch (e) {
+      turnstileWidgetId = null;
+    }
   }
 
-  function loadChallenge() {
-    state.challenge = null;
-    els.answer.value = "";
-    renderChallenge();
-    fetch("/api/reservations/challenge")
-      .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
-      .then(function (result) {
-        if (!result.ok) throw new Error("challenge");
-        state.challenge = result.data;
-        renderChallenge();
-      })
-      .catch(function () {
-        state.challenge = null;
-        els.prompt.textContent = t("Impossible de charger la vérification. Actualisez.", "Could not load the check. Please refresh.");
-      });
+  function resetTurnstile() {
+    turnstileToken = "";
+    if (window.turnstile && turnstileWidgetId !== null) {
+      try { window.turnstile.reset(turnstileWidgetId); } catch (e) {}
+    }
   }
 
   function setBookingLocked(locked) {
     els.booking.classList.toggle("is-closed", locked);
-    ["res-name", "res-phone", "res-email", "res-notes", "challenge-answer"].forEach(function (id) {
+    ["res-name", "res-phone", "res-email", "res-notes"].forEach(function (id) {
       document.getElementById(id).disabled = locked;
     });
-    els.refresh.disabled = locked;
     els.submit.disabled = locked;
     Array.prototype.forEach.call(els.slots.querySelectorAll("button"), function (btn) {
       btn.disabled = locked;
@@ -603,7 +621,7 @@
     els.closed.hidden = true;
     showError("");
     clearFieldErrors();
-    state.challenge = null;
+    resetTurnstile();
     Array.prototype.forEach.call(els.party.querySelectorAll("button"), function (btn) {
       btn.setAttribute("aria-pressed", "false");
     });
@@ -630,16 +648,11 @@
   els.calendar.addEventListener("click", function (e) {
     if (e.target.closest(".cal-day:not(:disabled)")) clearFieldError("date");
   });
-  els.refresh.addEventListener("click", function () {
-    clearFieldError("verification");
-    loadChallenge();
-  });
   document.getElementById("res-name").addEventListener("input", function () { clearFieldError("name"); });
   document.getElementById("res-phone").addEventListener("input", function () {
     formatPhoneField();
     clearFieldError("phone");
   });
-  els.answer.addEventListener("input", function () { clearFieldError("verification"); });
   document.getElementById("res-phone").addEventListener("blur", function () {
     var formatted = formatPhoneDisplay(this.value);
     if (nationalDigits(this.value).length === 10) this.value = formatted;
@@ -648,7 +661,7 @@
   function sendBooking() {
     var name = document.getElementById("res-name").value.trim();
     var phone = formatPhoneDisplay(document.getElementById("res-phone").value);
-    var challenge = state.challenge;
+    var token = turnstileToken;
     els.submit.disabled = true;
     fetch("/api/reservations", {
       method: "POST",
@@ -662,12 +675,7 @@
         email: document.getElementById("res-email").value.trim(),
         notes: document.getElementById("res-notes").value.trim(),
         website: document.getElementById("res-website").value,
-        challengeNonce: challenge.nonce,
-        challengeIssuedAt: challenge.issuedAt,
-        challengeA: challenge.a,
-        challengeB: challenge.b,
-        challengeSignature: challenge.signature,
-        challengeAnswer: els.answer.value.trim(),
+        turnstileToken: token,
       }),
     }).then(function (res) { return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; }); })
       .then(function (result) {
@@ -679,16 +687,17 @@
             var key = serverField;
             if (serverField === "phone") key = data.error === "missing_phone" ? "phone-missing" : "phone-invalid";
             if (serverField === "verification") {
-              key = data.error === "challenge_wrong" ? "verification-wrong" : (data.error === "challenge_answer_missing" ? "verification-missing" : (data.error || "challenge_invalid"));
+              key = data.error === "turnstile_missing" ? "verification-missing" : "turnstile_failed";
             }
             showFieldErrors([{ field: serverField, key: key }]);
           } else {
             var msg = data.message;
             showError(msg ? msg[lang()] : t("La réservation n'a pas pu être enregistrée.", "The reservation could not be saved."));
           }
-          loadChallenge();
+          resetTurnstile();
           return;
         }
+        resetTurnstile();
         state.reservation = result.data.reservation;
         renderConfirm(state.reservation);
         requestAnimationFrame(function () { scrollBelowHeader(els.confirm); });
@@ -696,7 +705,7 @@
       .catch(function () {
         setBookingLocked(!!state.closed);
         showError(t("La réservation n'a pas pu être enregistrée.", "The reservation could not be saved."));
-        loadChallenge();
+        resetTurnstile();
       });
   }
 
@@ -717,22 +726,12 @@
     if (name.length < 2) errors.push({ field: "name", key: "name" });
     if (!phone) errors.push({ field: "phone", key: "phone-missing" });
     else if (nationalDigits(phone).length !== 10) errors.push({ field: "phone", key: "phone-invalid" });
-    var answer = els.answer.value.trim();
-    if (!answer) errors.push({ field: "verification", key: "verification-missing" });
-    else if (!state.challenge || Number(answer) !== state.challenge.a + state.challenge.b) {
-      errors.push({ field: "verification", key: "verification-wrong" });
-    }
+    if (!turnstileToken) errors.push({ field: "verification", key: "verification-missing" });
     if (errors.length) {
       showFieldErrors(errors);
       return;
     }
     clearFieldErrors();
-    var wait = 2100 - (Date.now() - Number(state.challenge.issuedAt));
-    if (wait > 0) {
-      els.submit.disabled = true;
-      setTimeout(sendBooking, wait);
-      return;
-    }
     sendBooking();
   });
 
@@ -741,7 +740,7 @@
     else {
       renderCalendar();
       renderSlots();
-      renderChallenge();
+      renderTurnstile(false);
       renderCutoffNotice();
       refreshFieldErrors();
     }
@@ -755,5 +754,6 @@
   }
   window.addEventListener("hashchange", handleHash);
   handleHash();
+  renderTurnstile(false);
   setInterval(syncCutoff, 30000);
 })();

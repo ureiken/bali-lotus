@@ -52,6 +52,8 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 .challenge-row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
 .challenge-answer{flex:1 1 160px}
 .challenge-row .btn{min-height:48px}
+.turnstile-container{min-height:65px}
+.turnstile-box.is-invalid{border-color:var(--pink);box-shadow:0 0 0 1px var(--pink)}
 .res-card,.confirm-card{scroll-margin-top:calc(var(--header-h) + 12px)}
 .confirm-card{display:grid;gap:10px;margin-top:28px}
 .confirm-card h3{margin:0;font-family:var(--script);font-weight:400;font-size:clamp(32px,6vw,48px);color:var(--pink-soft);line-height:1.05}
