@@ -1,0 +1,1183 @@
+(function () {
+  "use strict";
+  var focusSms = false;
+  var latestRows = [];
+  var renderedFingerprint = "";
+  var knownIds = null;
+  var pendingRender = false;
+  var highlightIds = {};
+  var pollTimer = 0;
+  var loadInFlight = false;
+  var queuedLoad = null;
+  var toastTimer = 0;
+  var lastUpdatedAt = 0;
+  var dataEpoch = 0;
+  var loginForm = document.getElementById("staff-login");
+  var panel = document.getElementById("staff-panel");
+  var list = document.getElementById("admin-list");
+  var empty = document.getElementById("admin-empty");
+  var loginError = document.getElementById("login-error");
+
+  function lang() { return document.documentElement.lang === "en" ? "en" : "fr"; }
+  function t(fr, en) { return lang() === "en" ? en : fr; }
+
+  function setLang(next) {
+    document.documentElement.lang = next;
+    document.querySelectorAll("[data-lang]").forEach(function (btn) {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-lang") === next ? "true" : "false");
+    });
+    try { localStorage.setItem("bl-lang", next); } catch (e) {}
+    syncStatusFilter();
+    syncKpiButtons();
+    syncManualStatus();
+    fillManualTimes();
+    renderManualCalendar();
+    if (lastUpdatedAt) document.getElementById("admin-updated").textContent = updatedLabel();
+    if (!panel.hidden) load({ forceRender: true });
+  }
+
+  function syncStatusFilter() {
+    var select = document.getElementById("filter-status");
+    var labels = {
+      "": t("Tous", "All"),
+      pending: t("En attente", "Pending"),
+      confirmed: t("Confirmée", "Confirmed"),
+      cancelled: t("Refusée", "Declined"),
+    };
+    Array.prototype.forEach.call(select.options, function (option) {
+      option.textContent = labels[option.value] || option.value;
+    });
+    var row = document.getElementById("kpi-row");
+    if (row) row.setAttribute("aria-label", t("Filtrer par statut", "Filter by status"));
+  }
+
+  function syncKpiButtons() {
+    var status = document.getElementById("filter-status").value;
+    document.querySelectorAll(".kpi-card").forEach(function (btn) {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-status") === status ? "true" : "false");
+    });
+  }
+
+  function setStatusFilter(value) {
+    document.getElementById("filter-status").value = value;
+    syncKpiButtons();
+    load({ forceRender: true });
+  }
+
+  function syncManualStatus() {
+    var select = document.getElementById("manual-status");
+    if (!select) return;
+    Array.prototype.forEach.call(select.options, function (option) {
+      option.textContent = option.value === "pending" ? t("En attente", "Pending") : t("Confirmée", "Confirmed");
+    });
+  }
+
+  function statusLabel(status) {
+    if (status === "confirmed") return "✓ " + t("CONFIRMÉE", "CONFIRMED");
+    if (status === "cancelled") return "✕ " + t("REFUSÉE", "DECLINED");
+    return t("EN ATTENTE", "PENDING");
+  }
+
+  function statusClass(status) {
+    if (status === "confirmed") return "is-confirmed";
+    if (status === "cancelled") return "is-declined";
+    return "is-pending";
+  }
+
+  function createdMs(row) {
+    var ms = Date.parse(row.createdAt);
+    return Number.isNaN(ms) ? 0 : ms;
+  }
+
+  function sortReservations(rows) {
+    var rank = { pending: 0, confirmed: 1, cancelled: 2 };
+    return rows.slice().sort(function (a, b) {
+      var statusOrder = (rank[a.status] ?? 9) - (rank[b.status] ?? 9);
+      if (statusOrder) return statusOrder;
+      if (a.status === "pending") return createdMs(a) - createdMs(b);
+      return String(a.date).localeCompare(String(b.date))
+        || String(a.time).localeCompare(String(b.time))
+        || createdMs(a) - createdMs(b);
+    });
+  }
+
+  function submittedLabel(row) {
+    var date = new Date(row.createdAt);
+    if (Number.isNaN(date.getTime())) return "";
+    var parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Toronto",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(date);
+    var get = function (type) { return parts.find(function (part) { return part.type === type; }).value; };
+    var month = Number(get("month"));
+    var day = get("day");
+    var hour = Number(get("hour"));
+    var minute = get("minute");
+    var manual = row.source === "manual";
+    if (lang() === "fr") {
+      var months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+      return (manual ? "Ajoutée le " : "Demandée le ") + day + " " + months[month - 1] + " à " + hour + " h " + minute;
+    }
+    var monthsEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    var suffix = hour >= 12 ? "PM" : "AM";
+    var hour12 = hour % 12 || 12;
+    return (manual ? "Added " : "Requested ") + monthsEn[month - 1] + " " + day + ", " + hour12 + ":" + minute + " " + suffix;
+  }
+
+  var manualCalYear = 0;
+  var manualCalMonth = 0;
+  var editingId = "";
+  var editCalYear = 0;
+  var editCalMonth = 0;
+  var MANUAL_HOLIDAYS = { "2026-12-23": true, "2026-12-24": true, "2026-12-25": true };
+
+  var saved = "fr";
+  try { saved = localStorage.getItem("bl-lang") || "fr"; } catch (e) {}
+  if (saved !== "en") saved = "fr";
+  setLang(saved);
+  document.querySelectorAll("[data-lang]").forEach(function (btn) {
+    btn.addEventListener("click", function () { setLang(btn.getAttribute("data-lang")); });
+  });
+
+  function formatTime(hhmm) {
+    var h = Number(hhmm.slice(0, 2));
+    var m = hhmm.slice(3);
+    if (lang() === "fr") return h + " h " + m;
+    return (h % 12 || 12) + ":" + m + " " + (h >= 12 ? "PM" : "AM");
+  }
+
+  function torontoToday() {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(new Date());
+  }
+
+  function weekdayIndex(dateStr) {
+    var bits = dateStr.split("-").map(Number);
+    return new Date(Date.UTC(bits[0], bits[1] - 1, bits[2], 17)).getUTCDay();
+  }
+
+  function isManualClosedDay(dateStr) {
+    if (!dateStr || dateStr < torontoToday()) return true;
+    if (MANUAL_HOLIDAYS[dateStr]) return true;
+    var day = weekdayIndex(dateStr);
+    return day === 1 || day === 2;
+  }
+
+  function nextOpenManualDay(fromDate) {
+    var date = fromDate && fromDate > torontoToday() ? fromDate : torontoToday();
+    for (var i = 0; i < 62; i++) {
+      if (!isManualClosedDay(date)) return date;
+      date = addDays(date, 1);
+    }
+    return torontoToday();
+  }
+
+  function addDays(dateStr, days) {
+    var bits = dateStr.split("-").map(Number);
+    var date = new Date(Date.UTC(bits[0], bits[1] - 1, bits[2] + days, 17));
+    return date.toISOString().slice(0, 10);
+  }
+
+  function formatDay(dateStr) {
+    var bits = dateStr.split("-").map(Number);
+    return new Intl.DateTimeFormat(lang() === "fr" ? "fr-CA" : "en-CA", {
+      timeZone: "America/Toronto", weekday: "long", year: "numeric", month: "long", day: "numeric",
+    }).format(new Date(Date.UTC(bits[0], bits[1] - 1, bits[2], 17)));
+  }
+
+  function syncDateButtons() {
+    var value = document.getElementById("filter-date").value;
+    var today = torontoToday();
+    document.getElementById("date-today").setAttribute("aria-pressed", value === today ? "true" : "false");
+    document.getElementById("date-tomorrow").setAttribute("aria-pressed", value === addDays(today, 1) ? "true" : "false");
+    document.getElementById("date-all").setAttribute("aria-pressed", value ? "false" : "true");
+  }
+
+  function setDateFilter(value) {
+    document.getElementById("filter-date").value = value;
+    syncDateButtons();
+    knownIds = null;
+    load({ forceRender: true });
+  }
+
+  function emptyBucket() {
+    return { guests: 0, count: 0 };
+  }
+
+  function addToBucket(bucket, row) {
+    bucket.guests += Number(row.partySize) || 0;
+    bucket.count += 1;
+  }
+
+  function statusBucket(row) {
+    if (row.status === "confirmed") return "confirmed";
+    if (row.status === "cancelled") return "declined";
+    return "pending";
+  }
+
+  function renderSummary(rows) {
+    var totals = { confirmed: emptyBucket(), pending: emptyBucket(), declined: emptyBucket() };
+    rows.forEach(function (row) { addToBucket(totals[statusBucket(row)], row); });
+    ["confirmed", "pending", "declined"].forEach(function (key) {
+      document.getElementById("kpi-" + key + "-guests").textContent = String(totals[key].guests);
+      document.getElementById("kpi-" + key + "-count").textContent = String(totals[key].count);
+    });
+
+    var breakdown = document.getElementById("time-breakdown");
+    breakdown.innerHTML = "";
+    var heading = document.createElement("h2");
+    heading.textContent = t("Par heure", "By time");
+    breakdown.appendChild(heading);
+
+    if (!rows.length) {
+      var emptyNote = document.createElement("p");
+      emptyNote.className = "time-empty";
+      emptyNote.textContent = t("Aucune réservation pour ce filtre de date.", "No reservations for this date filter.");
+      breakdown.appendChild(emptyNote);
+      return;
+    }
+
+    var selectedDate = document.getElementById("filter-date").value;
+    var groups = [];
+    var byDate = {};
+    rows.forEach(function (row) {
+      if (!byDate[row.date]) {
+        byDate[row.date] = {};
+        groups.push(row.date);
+      }
+      if (!byDate[row.date][row.time]) {
+        byDate[row.date][row.time] = { confirmed: emptyBucket(), pending: emptyBucket(), declined: emptyBucket() };
+      }
+      addToBucket(byDate[row.date][row.time][statusBucket(row)], row);
+    });
+    groups.sort();
+    if (selectedDate) groups = groups.filter(function (date) { return date === selectedDate; });
+
+    groups.forEach(function (date) {
+      var day = document.createElement("section");
+      day.className = "time-day";
+      if (!selectedDate) {
+        var dayTitle = document.createElement("h3");
+        dayTitle.textContent = formatDay(date);
+        day.appendChild(dayTitle);
+      }
+      Object.keys(byDate[date]).sort().forEach(function (time) {
+        var slot = byDate[date][time];
+        var line = document.createElement("div");
+        line.className = "time-row";
+        var label = document.createElement("p");
+        label.className = "time-slot";
+        label.textContent = formatTime(time);
+        var stats = document.createElement("p");
+        stats.className = "time-stats";
+        [
+          [t("Confirmées", "Confirmed"), slot.confirmed],
+          [t("En attente", "Pending"), slot.pending],
+          [t("Refusées", "Declined"), slot.declined],
+        ].forEach(function (pair) {
+          if (pair[1].count === 0 && pair[0] !== t("Confirmées", "Confirmed") && pair[0] !== t("En attente", "Pending")) return;
+          var item = document.createElement("span");
+          item.textContent = pair[0] + " · " + pair[1].guests + " " + t("pers.", "guests") + " · " + pair[1].count;
+          stats.appendChild(item);
+        });
+        line.appendChild(label);
+        line.appendChild(stats);
+        day.appendChild(line);
+      });
+      breakdown.appendChild(day);
+    });
+  }
+
+  function phoneDigits(phone) {
+    var value = String(phone || "").replace(/\D/g, "");
+    if (value.length === 11 && value.charAt(0) === "1") value = value.slice(1);
+    return value;
+  }
+
+  function formatPhone(phone) {
+    var value = phoneDigits(phone);
+    if (value.length !== 10) return String(phone || "");
+    return value.slice(0, 3) + " " + value.slice(3, 6) + "-" + value.slice(6);
+  }
+
+  function formatPhoneGroups(digits) {
+    var head = digits.slice(0, 10);
+    var extra = digits.slice(10);
+    var out = head;
+    if (head.length > 3 && head.length <= 6) out = head.slice(0, 3) + " " + head.slice(3);
+    else if (head.length > 6) out = head.slice(0, 3) + " " + head.slice(3, 6) + "-" + head.slice(6);
+    return out + extra;
+  }
+
+  function formatManualPhone() {
+    var input = document.getElementById("manual-phone");
+    var all = input.value.replace(/\D/g, "");
+    if (all.length === 11 && all.charAt(0) === "1") all = all.slice(1);
+    input.value = formatPhoneGroups(all);
+  }
+
+  function fillManualTimes() {
+    var select = document.getElementById("manual-time");
+    var current = select.value || "17:00";
+    select.innerHTML = "";
+    for (var minutes = 17 * 60; minutes <= 20 * 60; minutes += 15) {
+      var hh = String(Math.floor(minutes / 60)).padStart(2, "0");
+      var mm = String(minutes % 60).padStart(2, "0");
+      var value = hh + ":" + mm;
+      var option = document.createElement("option");
+      option.value = value;
+      option.textContent = formatTime(value);
+      select.appendChild(option);
+    }
+    select.value = current;
+    if (!select.value) select.value = "17:00";
+  }
+
+  function renderManualCalendar() {
+    var calendar = document.getElementById("manual-calendar");
+    if (!calendar) return;
+    var selected = document.getElementById("manual-date").value;
+    if (!manualCalYear) {
+      var seed = (selected || nextOpenManualDay()).split("-").map(Number);
+      manualCalYear = seed[0];
+      manualCalMonth = seed[1] - 1;
+    }
+    var today = torontoToday();
+    var first = new Date(Date.UTC(manualCalYear, manualCalMonth, 1, 17));
+    var startPad = (first.getUTCDay() + 6) % 7;
+    var daysInMonth = new Date(Date.UTC(manualCalYear, manualCalMonth + 1, 0, 17)).getUTCDate();
+    var weekdays = lang() === "fr" ? ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    var todayBits = today.split("-").map(Number);
+    var atFirstMonth = manualCalYear < todayBits[0] || (manualCalYear === todayBits[0] && manualCalMonth <= todayBits[1] - 1);
+    calendar.innerHTML = "";
+    var head = document.createElement("div");
+    head.className = "cal-head";
+    var prev = document.createElement("button");
+    prev.type = "button";
+    prev.className = "cal-nav";
+    prev.textContent = "‹";
+    prev.setAttribute("aria-label", t("Mois précédent", "Previous month"));
+    prev.disabled = atFirstMonth;
+    prev.addEventListener("click", function () {
+      manualCalMonth -= 1;
+      if (manualCalMonth < 0) { manualCalMonth = 11; manualCalYear -= 1; }
+      renderManualCalendar();
+    });
+    var title = document.createElement("p");
+    title.className = "cal-title";
+    title.textContent = new Intl.DateTimeFormat(lang() === "fr" ? "fr-CA" : "en-CA", {
+      month: "long", year: "numeric", timeZone: "UTC",
+    }).format(new Date(Date.UTC(manualCalYear, manualCalMonth, 1)));
+    var next = document.createElement("button");
+    next.type = "button";
+    next.className = "cal-nav";
+    next.textContent = "›";
+    next.setAttribute("aria-label", t("Mois suivant", "Next month"));
+    next.addEventListener("click", function () {
+      manualCalMonth += 1;
+      if (manualCalMonth > 11) { manualCalMonth = 0; manualCalYear += 1; }
+      renderManualCalendar();
+    });
+    head.appendChild(prev);
+    head.appendChild(title);
+    head.appendChild(next);
+    var week = document.createElement("div");
+    week.className = "cal-week";
+    weekdays.forEach(function (label) {
+      var span = document.createElement("span");
+      span.textContent = label;
+      week.appendChild(span);
+    });
+    var grid = document.createElement("div");
+    grid.className = "cal-grid";
+    for (var pad = 0; pad < startPad; pad++) {
+      var empty = document.createElement("span");
+      empty.className = "cal-day is-empty";
+      grid.appendChild(empty);
+    }
+    for (var day = 1; day <= daysInMonth; day++) {
+      var dateStr = manualCalYear + "-" + String(manualCalMonth + 1).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cal-day";
+      btn.textContent = String(day);
+      btn.setAttribute("data-date", dateStr);
+      if (isManualClosedDay(dateStr)) {
+        btn.disabled = true;
+        btn.classList.add("is-closed");
+        btn.setAttribute("aria-disabled", "true");
+      }
+      btn.setAttribute("aria-pressed", selected === dateStr ? "true" : "false");
+      btn.addEventListener("click", function (event) {
+        var dateStr = event.currentTarget.getAttribute("data-date");
+        if (isManualClosedDay(dateStr)) return;
+        document.getElementById("manual-date").value = dateStr;
+        renderManualCalendar();
+      });
+      grid.appendChild(btn);
+    }
+    calendar.appendChild(head);
+    calendar.appendChild(week);
+    calendar.appendChild(grid);
+  }
+
+  function openManualForm() {
+    var form = document.getElementById("manual-form");
+    var filterDate = document.getElementById("filter-date").value;
+    var preferred = filterDate || torontoToday();
+    document.getElementById("manual-date").value = isManualClosedDay(preferred) ? nextOpenManualDay(preferred) : preferred;
+    var bits = document.getElementById("manual-date").value.split("-").map(Number);
+    manualCalYear = bits[0];
+    manualCalMonth = bits[1] - 1;
+    fillManualTimes();
+    renderManualCalendar();
+    document.getElementById("manual-party").value = "2";
+    document.getElementById("manual-name").value = "";
+    document.getElementById("manual-phone").value = "";
+    document.getElementById("manual-notes").value = "";
+    document.getElementById("manual-status").value = "confirmed";
+    document.getElementById("manual-error").hidden = true;
+    syncManualStatus();
+    form.hidden = false;
+    document.getElementById("manual-name").focus();
+  }
+
+  function closeManualForm() {
+    document.getElementById("manual-form").hidden = true;
+    document.getElementById("manual-error").hidden = true;
+    flushDeferredRender();
+  }
+
+  function showManualError(message) {
+    var error = document.getElementById("manual-error");
+    error.hidden = !message;
+    error.textContent = message || "";
+  }
+
+  function smsBody(row) {
+    var when = row.date;
+    var time = formatTime(row.time);
+    if (row.status === "cancelled") {
+      return lang() === "fr"
+        ? "Bonjour " + row.name + ", votre demande de réservation au Restaurant Bali-Lotus pour le " + when + " à " + time + " a dû être refusée car nous n'avons plus de table disponible à cette heure. N'hésitez pas à nous appeler au 418 656-6667 pour trouver un autre moment."
+        : "Hi " + row.name + ", your reservation request at Restaurant Bali-Lotus for " + when + " at " + time + " had to be declined because we no longer have a table available at that time. Please feel free to call us at 418 656-6667 to find another time.";
+    }
+    return lang() === "fr"
+      ? "Bonjour " + row.name + ", votre réservation Bali Lotus " + row.confirmationCode + " est acceptée pour le " + when + " à " + time + ", " + row.partySize + " personne(s)."
+      : "Hello " + row.name + ", your Bali Lotus reservation " + row.confirmationCode + " is accepted for " + when + " at " + time + ", party of " + row.partySize + ".";
+  }
+
+  function smsHref(row) {
+    var digits = phoneDigits(row.phone);
+    var body = encodeURIComponent(smsBody(row));
+    var ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    return "sms:+1" + digits + (ios ? "&body=" : "?body=") + body;
+  }
+
+  function isMobileSmsDevice() {
+    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  }
+
+  function openSms(row) {
+    if (!isMobileSmsDevice() || phoneDigits(row.phone).length !== 10) return;
+    var link = document.createElement("a");
+    link.href = smsHref(row);
+    link.setAttribute("aria-hidden", "true");
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
+  function renderCurrent() {
+    var status = document.getElementById("filter-status").value;
+    renderSummary(latestRows);
+    syncKpiButtons();
+    render(status ? latestRows.filter(function (row) { return row.status === status; }) : latestRows);
+  }
+
+  function render(rows) {
+    list.innerHTML = "";
+    empty.hidden = rows.length > 0;
+    empty.textContent = t("Aucune réservation pour ce filtre.", "No reservations for this filter.");
+    sortReservations(rows).forEach(function (row) {
+      var card = document.createElement("article");
+      card.className = "admin-card " + statusClass(row.status) + (highlightIds[row.id] ? " is-new" : "");
+      card.setAttribute("data-id", row.id);
+      var title = document.createElement("h2");
+      title.textContent = row.confirmationCode + " · " + row.name;
+      var meta = document.createElement("p");
+      meta.className = "admin-meta";
+      meta.textContent = row.date + " · " + formatTime(row.time) + " · " + row.partySize + (row.phone ? " · " + formatPhone(row.phone) : "") + (row.notes ? " · " + row.notes : "");
+      var submitted = document.createElement("p");
+      submitted.className = "admin-submitted";
+      submitted.textContent = submittedLabel(row);
+      var badges = document.createElement("div");
+      badges.className = "admin-badges";
+      var status = document.createElement("div");
+      status.className = "admin-status " + statusClass(row.status);
+      status.textContent = statusLabel(row.status);
+      badges.appendChild(status);
+      if (row.source === "manual") {
+        var source = document.createElement("div");
+        source.className = "admin-source";
+        source.textContent = t("MANUELLE", "MANUAL");
+        badges.appendChild(source);
+      }
+      var actions = document.createElement("div");
+      actions.className = "admin-actions";
+
+      function addButton(label, className, onClick) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn " + className;
+        btn.textContent = label;
+        btn.addEventListener("click", onClick);
+        actions.appendChild(btn);
+      }
+      function addLink(label, href) {
+        var a = document.createElement("a");
+        a.className = "btn btn-ghost";
+        a.href = href;
+        if (href.indexOf("sms:") === 0) a.setAttribute("data-sms", "1");
+        a.textContent = label;
+        actions.appendChild(a);
+      }
+
+      addButton(t("Modifier", "Edit"), "btn-ghost", function () {
+        editingId = row.id;
+        editCalYear = 0;
+        editCalMonth = 0;
+        render(rows);
+      });
+      addButton(t("Confirmer", "Confirm"), "btn-primary", function () { updateStatusAndSms(row, "confirmed"); });
+      addButton(t("Refuser", "Decline"), "btn-ghost", function () { updateStatusAndSms(row, "cancelled"); });
+      if (phoneDigits(row.phone)) {
+        addLink(t("Envoyer un SMS", "Send SMS"), smsHref(row));
+        addLink(t("Appeler", "Call"), "tel:" + phoneDigits(row.phone));
+      }
+      addButton(t("Supprimer", "Delete"), "btn-ghost danger", function () {
+        if (confirm(t("Supprimer cette réservation?", "Delete this reservation?"))) remove(row.id);
+      });
+
+      card.appendChild(title);
+      card.appendChild(meta);
+      card.appendChild(submitted);
+      card.appendChild(badges);
+      card.appendChild(actions);
+      if (editingId === row.id) card.appendChild(buildEditForm(row));
+      list.appendChild(card);
+    });
+    if (focusSms) {
+      focusSms = false;
+      var smsLink = list.querySelector('a[data-sms="1"]');
+      if (smsLink) smsLink.focus();
+    }
+  }
+
+  function showBanner(message) {
+    var banner = document.getElementById("admin-banner");
+    banner.hidden = !message;
+    banner.textContent = message || "";
+  }
+
+  function fillTimeSelect(select, current) {
+    select.innerHTML = "";
+    for (var minutes = 17 * 60; minutes <= 20 * 60; minutes += 15) {
+      var hh = String(Math.floor(minutes / 60)).padStart(2, "0");
+      var mm = String(minutes % 60).padStart(2, "0");
+      var value = hh + ":" + mm;
+      var option = document.createElement("option");
+      option.value = value;
+      option.textContent = formatTime(value);
+      select.appendChild(option);
+    }
+    if (current && ![...select.options].some(function (option) { return option.value === current; })) {
+      var extra = document.createElement("option");
+      extra.value = current;
+      extra.textContent = formatTime(current);
+      select.appendChild(extra);
+    }
+    select.value = current || "17:00";
+    if (!select.value) select.value = "17:00";
+  }
+
+  function renderEditCalendar(form) {
+    var calendar = form.querySelector(".edit-calendar");
+    var input = form.querySelector(".edit-date");
+    var selected = input.value;
+    if (!editCalYear) {
+      var seed = (selected || nextOpenManualDay()).split("-").map(Number);
+      editCalYear = seed[0];
+      editCalMonth = seed[1] - 1;
+    }
+    var today = torontoToday();
+    var first = new Date(Date.UTC(editCalYear, editCalMonth, 1, 17));
+    var startPad = (first.getUTCDay() + 6) % 7;
+    var daysInMonth = new Date(Date.UTC(editCalYear, editCalMonth + 1, 0, 17)).getUTCDate();
+    var weekdays = lang() === "fr" ? ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    var todayBits = today.split("-").map(Number);
+    var atFirstMonth = editCalYear < todayBits[0] || (editCalYear === todayBits[0] && editCalMonth <= todayBits[1] - 1);
+    calendar.innerHTML = "";
+    var head = document.createElement("div");
+    head.className = "cal-head";
+    var prev = document.createElement("button");
+    prev.type = "button";
+    prev.className = "cal-nav";
+    prev.textContent = "‹";
+    prev.disabled = atFirstMonth;
+    prev.addEventListener("click", function () {
+      editCalMonth -= 1;
+      if (editCalMonth < 0) { editCalMonth = 11; editCalYear -= 1; }
+      renderEditCalendar(form);
+    });
+    var title = document.createElement("p");
+    title.className = "cal-title";
+    title.textContent = new Intl.DateTimeFormat(lang() === "fr" ? "fr-CA" : "en-CA", {
+      month: "long", year: "numeric", timeZone: "UTC",
+    }).format(new Date(Date.UTC(editCalYear, editCalMonth, 1)));
+    var next = document.createElement("button");
+    next.type = "button";
+    next.className = "cal-nav";
+    next.textContent = "›";
+    next.addEventListener("click", function () {
+      editCalMonth += 1;
+      if (editCalMonth > 11) { editCalMonth = 0; editCalYear += 1; }
+      renderEditCalendar(form);
+    });
+    head.appendChild(prev);
+    head.appendChild(title);
+    head.appendChild(next);
+    var week = document.createElement("div");
+    week.className = "cal-week";
+    weekdays.forEach(function (label) {
+      var span = document.createElement("span");
+      span.textContent = label;
+      week.appendChild(span);
+    });
+    var grid = document.createElement("div");
+    grid.className = "cal-grid";
+    for (var pad = 0; pad < startPad; pad++) {
+      var empty = document.createElement("span");
+      empty.className = "cal-day is-empty";
+      grid.appendChild(empty);
+    }
+    for (var day = 1; day <= daysInMonth; day++) {
+      var dateStr = editCalYear + "-" + String(editCalMonth + 1).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cal-day";
+      btn.textContent = String(day);
+      btn.setAttribute("data-date", dateStr);
+      if (isManualClosedDay(dateStr)) {
+        btn.disabled = true;
+        btn.classList.add("is-closed");
+      }
+      btn.setAttribute("aria-pressed", selected === dateStr ? "true" : "false");
+      btn.addEventListener("click", function (event) {
+        var nextDate = event.currentTarget.getAttribute("data-date");
+        if (isManualClosedDay(nextDate)) return;
+        input.value = nextDate;
+        renderEditCalendar(form);
+      });
+      grid.appendChild(btn);
+    }
+    calendar.appendChild(head);
+    calendar.appendChild(week);
+    calendar.appendChild(grid);
+  }
+
+  function buildEditForm(row) {
+    var form = document.createElement("form");
+    form.className = "edit-form";
+    form.setAttribute("data-edit-id", row.id);
+
+    var dateBlock = document.createElement("div");
+    dateBlock.className = "manual-date-block";
+    var dateLabel = document.createElement("p");
+    dateLabel.className = "manual-date-label";
+    dateLabel.textContent = t("Date", "Date");
+    var dateInput = document.createElement("input");
+    dateInput.type = "hidden";
+    dateInput.className = "edit-date";
+    dateInput.value = row.date;
+    var calendar = document.createElement("div");
+    calendar.className = "cal edit-calendar";
+    var legend = document.createElement("p");
+    legend.className = "cal-legend";
+    legend.textContent = t("Les jours fermés sont grisés et ne peuvent pas être choisis.", "Closed days are greyed out and cannot be selected.");
+    dateBlock.appendChild(dateLabel);
+    dateBlock.appendChild(dateInput);
+    dateBlock.appendChild(calendar);
+    dateBlock.appendChild(legend);
+
+    function field(labelText, control) {
+      var label = document.createElement("label");
+      var span = document.createElement("span");
+      span.textContent = labelText;
+      label.appendChild(span);
+      label.appendChild(control);
+      return label;
+    }
+
+    var time = document.createElement("select");
+    time.className = "edit-time";
+    fillTimeSelect(time, row.time);
+    var party = document.createElement("input");
+    party.className = "edit-party";
+    party.type = "number";
+    party.min = "1";
+    party.max = "30";
+    party.step = "1";
+    party.value = String(row.partySize);
+    var name = document.createElement("input");
+    name.className = "edit-name";
+    name.type = "text";
+    name.value = row.name;
+    var phone = document.createElement("input");
+    phone.className = "edit-phone";
+    phone.type = "tel";
+    phone.placeholder = "418 555-1234";
+    phone.value = row.phone ? formatPhone(row.phone) : "";
+    phone.addEventListener("input", function () {
+      var all = phone.value.replace(/\D/g, "");
+      if (all.length === 11 && all.charAt(0) === "1") all = all.slice(1);
+      phone.value = formatPhoneGroups(all);
+    });
+    var notes = document.createElement("textarea");
+    notes.className = "edit-notes";
+    notes.rows = 3;
+    notes.value = row.notes || "";
+    var error = document.createElement("p");
+    error.className = "res-error edit-error";
+    error.hidden = true;
+    var actions = document.createElement("div");
+    actions.className = "manual-actions";
+    var save = document.createElement("button");
+    save.type = "submit";
+    save.className = "btn btn-primary";
+    save.textContent = t("Enregistrer", "Save");
+    var cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "btn btn-ghost";
+    cancel.textContent = t("Annuler", "Cancel");
+    cancel.addEventListener("click", function () {
+      editingId = "";
+      pendingRender = false;
+      renderedFingerprint = rowsFingerprint(latestRows);
+      renderCurrent();
+      load({ forceRender: true });
+    });
+    actions.appendChild(save);
+    actions.appendChild(cancel);
+
+    form.appendChild(dateBlock);
+    form.appendChild(field(t("Heure", "Time"), time));
+    form.appendChild(field(t("Personnes", "Party size"), party));
+    form.appendChild(field(t("Nom", "Name"), name));
+    form.appendChild(field(t("Téléphone (facultatif)", "Phone (optional)"), phone));
+    form.appendChild(field(t("Notes (facultatif)", "Notes (optional)"), notes));
+    form.appendChild(error);
+    form.appendChild(actions);
+    renderEditCalendar(form);
+
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      error.hidden = true;
+      var nextDate = dateInput.value;
+      var partySize = Number(party.value);
+      var nextName = name.value.trim();
+      var nextPhone = phone.value.trim();
+      if (!nextDate || isManualClosedDay(nextDate)) {
+        error.hidden = false;
+        error.textContent = t("Cette date est fermée. Choisissez un jour d'ouverture.", "That date is closed. Choose an open day.");
+        return;
+      }
+      if (!nextName) {
+        error.hidden = false;
+        error.textContent = t("Veuillez entrer le nom.", "Please enter the name.");
+        return;
+      }
+      if (!Number.isInteger(partySize) || partySize < 1 || partySize > 30) {
+        error.hidden = false;
+        error.textContent = t("Le nombre de personnes doit être entre 1 et 30.", "Party size must be between 1 and 30.");
+        return;
+      }
+      if (nextPhone && phoneDigits(nextPhone).length !== 10) {
+        error.hidden = false;
+        error.textContent = t(
+          "Format de téléphone invalide : veuillez entrer 10 chiffres (indicatif régional + 7 chiffres, ex. 418 555-1234).",
+          "Invalid phone format: please enter 10 digits (area code + 7 digits, e.g. 418 555-1234)."
+        );
+        return;
+      }
+      fetch("/api/reservations/" + row.id, {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          date: nextDate,
+          time: time.value,
+          partySize: partySize,
+          name: nextName,
+          phone: nextPhone,
+          notes: notes.value.trim(),
+        }),
+      }).then(function (res) {
+        return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+      }).then(function (result) {
+        if (!result.ok) {
+          var msg = result.data && result.data.message;
+          error.hidden = false;
+          error.textContent = msg ? msg[lang()] : t("La réservation n'a pas pu être mise à jour.", "The reservation could not be updated.");
+          return;
+        }
+        editingId = "";
+        dataEpoch += 1;
+        showBanner(t("Réservation mise à jour.", "Reservation updated."));
+        if (nextDate) {
+          document.getElementById("filter-date").value = nextDate;
+          syncDateButtons();
+        }
+        load({ forceRender: true });
+      }).catch(function () {
+        error.hidden = false;
+        error.textContent = t("La réservation n'a pas pu être mise à jour.", "The reservation could not be updated.");
+      });
+    });
+    return form;
+  }
+
+  function rowsFingerprint(rows) {
+    return JSON.stringify(rows.slice().sort(function (a, b) {
+      return String(a.id).localeCompare(String(b.id));
+    }).map(function (row) {
+      return [row.id, row.status, row.date, row.time, row.partySize, row.name, row.phone, row.notes, row.source, row.confirmationCode, row.createdAt];
+    }));
+  }
+
+  function formBusy() {
+    var manual = document.getElementById("manual-form");
+    if (manual && !manual.hidden) return true;
+    if (editingId) return true;
+    var active = document.activeElement;
+    if (!active || !active.closest) return false;
+    var editForm = active.closest(".edit-form");
+    var manualForm = active.closest("#manual-form");
+    return !!(editForm || (manualForm && !manualForm.hidden));
+  }
+
+  function updatedLabel() {
+    if (!lastUpdatedAt) return "";
+    var parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Toronto",
+      hour: "numeric",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(new Date(lastUpdatedAt));
+    var hour = Number(parts.find(function (part) { return part.type === "hour"; }).value);
+    var minute = parts.find(function (part) { return part.type === "minute"; }).value;
+    if (lang() === "fr") return "En direct · mis à jour à " + hour + " h " + minute;
+    var suffix = hour >= 12 ? "PM" : "AM";
+    return "Live · updated at " + (hour % 12 || 12) + ":" + minute + " " + suffix;
+  }
+
+  function markUpdated() {
+    lastUpdatedAt = Date.now();
+    var label = document.getElementById("admin-updated");
+    if (label) label.textContent = updatedLabel();
+  }
+
+  function showToast(message) {
+    var toast = document.getElementById("admin-toast");
+    toast.hidden = !message;
+    toast.textContent = message || "";
+    if (toastTimer) clearTimeout(toastTimer);
+    if (!message) return;
+    toastTimer = setTimeout(function () {
+      toast.hidden = true;
+      toast.textContent = "";
+    }, 6000);
+  }
+
+  function rememberIds(rows) {
+    var next = {};
+    rows.forEach(function (row) { next[row.id] = true; });
+    knownIds = next;
+  }
+
+  function newPendingIds(rows) {
+    if (!knownIds) return [];
+    return rows.filter(function (row) {
+      return row.status === "pending" && !knownIds[row.id];
+    }).map(function (row) { return row.id; });
+  }
+
+  function flushDeferredRender() {
+    if (!pendingRender || formBusy()) return;
+    pendingRender = false;
+    renderedFingerprint = rowsFingerprint(latestRows);
+    renderCurrent();
+  }
+
+  function applyRows(rows, options) {
+    options = options || {};
+    var fingerprint = rowsFingerprint(rows);
+    var arrived = newPendingIds(rows);
+    var changed = fingerprint !== renderedFingerprint;
+    latestRows = rows;
+    rememberIds(rows);
+    markUpdated();
+    if (!changed && !options.forceRender) return;
+    if (formBusy()) {
+      renderSummary(latestRows);
+      syncKpiButtons();
+      pendingRender = true;
+      if (arrived.length) showToast(t("Nouvelle demande de réservation reçue", "New reservation request received"));
+      return;
+    }
+    pendingRender = false;
+    renderedFingerprint = fingerprint;
+    highlightIds = {};
+    arrived.forEach(function (id) { highlightIds[id] = true; });
+    renderCurrent();
+    if (arrived.length) showToast(t("Nouvelle demande de réservation reçue", "New reservation request received"));
+    if (arrived.length) {
+      setTimeout(function () { highlightIds = {}; }, 2000);
+    }
+  }
+
+  function load(options) {
+    options = options || {};
+    if (panel.hidden) return;
+    if (loadInFlight) {
+      queuedLoad = options;
+      return;
+    }
+    loadInFlight = true;
+    var epoch = dataEpoch;
+    var params = new URLSearchParams();
+    var date = document.getElementById("filter-date").value;
+    if (date) params.set("date", date);
+    fetch("/api/reservations?" + params.toString(), { credentials: "same-origin" })
+      .then(function (res) {
+        if (res.status === 401) { showLogin(); return null; }
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data) return;
+        if (epoch !== dataEpoch) {
+          queuedLoad = options;
+          return;
+        }
+        applyRows(data.reservations || [], options);
+      })
+      .catch(function () {})
+      .then(function () {
+        loadInFlight = false;
+        if (queuedLoad) {
+          var next = queuedLoad;
+          queuedLoad = null;
+          load(next);
+        }
+      });
+  }
+
+  function startPolling() {
+    stopPolling();
+    pollTimer = setInterval(function () {
+      if (panel.hidden || document.visibilityState !== "visible") return;
+      load();
+    }, 10000);
+  }
+
+  function stopPolling() {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = 0;
+  }
+
+  function refreshWhenVisible() {
+    if (panel.hidden || document.visibilityState !== "visible") return;
+    load();
+  }
+
+  function updateStatusAndSms(row, status) {
+    var next = {
+      id: row.id,
+      name: row.name,
+      phone: row.phone,
+      date: row.date,
+      time: row.time,
+      partySize: row.partySize,
+      confirmationCode: row.confirmationCode,
+      status: status,
+    };
+    latestRows = latestRows.map(function (item) {
+      return item.id === row.id ? Object.assign({}, item, { status: status }) : item;
+    });
+    renderedFingerprint = rowsFingerprint(latestRows);
+    dataEpoch += 1;
+    renderCurrent();
+    var request = fetch("/api/reservations/" + row.id, {
+      method: "PATCH",
+      credentials: "same-origin",
+      keepalive: true,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ status: status }),
+    });
+    openSms(next);
+    request.then(function (res) {
+      if (!res.ok) throw new Error("patch");
+      if (status === "cancelled" && phoneDigits(row.phone).length === 10) focusSms = true;
+      load();
+    }).catch(function () {
+      showBanner(t("La réservation n'a pas pu être mise à jour.", "The reservation could not be updated."));
+      load();
+    });
+  }
+
+  function remove(id) {
+    dataEpoch += 1;
+    fetch("/api/reservations/" + id, { method: "DELETE", credentials: "same-origin" })
+      .then(function () { load({ forceRender: true }); });
+  }
+
+  function showLogin() {
+    stopPolling();
+    loginForm.hidden = false;
+    panel.hidden = true;
+  }
+  function showPanel() {
+    loginForm.hidden = true;
+    panel.hidden = false;
+    if (!document.getElementById("filter-date").value) {
+      document.getElementById("filter-date").value = torontoToday();
+    }
+    syncDateButtons();
+    knownIds = null;
+    renderedFingerprint = "";
+    load({ forceRender: true });
+    startPolling();
+  }
+
+  loginForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    loginError.hidden = true;
+    fetch("/api/staff/login", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ key: document.getElementById("staff-key").value }),
+    }).then(function (res) {
+      if (!res.ok) {
+        loginError.hidden = false;
+        loginError.textContent = t("Code refusé.", "Access code refused.");
+        return;
+      }
+      document.getElementById("staff-key").value = "";
+      showPanel();
+    });
+  });
+
+  document.getElementById("refresh-btn").addEventListener("click", function () { load({ forceRender: true }); });
+  document.getElementById("filter-date").addEventListener("change", function () {
+    syncDateButtons();
+    knownIds = null;
+    load({ forceRender: true });
+  });
+  document.getElementById("date-today").addEventListener("click", function () { setDateFilter(torontoToday()); });
+  document.getElementById("date-tomorrow").addEventListener("click", function () { setDateFilter(addDays(torontoToday(), 1)); });
+  document.getElementById("date-all").addEventListener("click", function () { setDateFilter(""); });
+  document.getElementById("filter-status").addEventListener("change", function () {
+    syncKpiButtons();
+    load({ forceRender: true });
+  });
+  document.querySelectorAll(".kpi-card").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var value = btn.getAttribute("data-status");
+      var current = document.getElementById("filter-status").value;
+      setStatusFilter(current === value ? "" : value);
+    });
+  });
+  document.getElementById("logout-btn").addEventListener("click", function () {
+    stopPolling();
+    fetch("/api/staff/logout", { method: "POST", credentials: "same-origin" }).then(showLogin);
+  });
+  document.addEventListener("visibilitychange", refreshWhenVisible);
+  window.addEventListener("focus", refreshWhenVisible);
+  document.getElementById("add-reservation").addEventListener("click", function () {
+    var form = document.getElementById("manual-form");
+    if (form.hidden) openManualForm();
+    else closeManualForm();
+  });
+  document.getElementById("manual-cancel").addEventListener("click", closeManualForm);
+  document.getElementById("manual-phone").addEventListener("input", formatManualPhone);
+  document.getElementById("manual-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    showManualError("");
+    var name = document.getElementById("manual-name").value.trim();
+    var phone = document.getElementById("manual-phone").value.trim();
+    var partySize = Number(document.getElementById("manual-party").value);
+    var date = document.getElementById("manual-date").value;
+    if (!date || isManualClosedDay(date)) {
+      showManualError(t("Cette date est fermée. Choisissez un jour d'ouverture.", "That date is closed. Choose an open day."));
+      return;
+    }
+    if (!name) {
+      showManualError(t("Veuillez entrer le nom.", "Please enter the name."));
+      return;
+    }
+    if (!Number.isInteger(partySize) || partySize < 1 || partySize > 30) {
+      showManualError(t("Le nombre de personnes doit être entre 1 et 30.", "Party size must be between 1 and 30."));
+      return;
+    }
+    if (phone && phoneDigits(phone).length !== 10) {
+      showManualError(t(
+        "Format de téléphone invalide : veuillez entrer 10 chiffres (indicatif régional + 7 chiffres, ex. 418 555-1234).",
+        "Invalid phone format: please enter 10 digits (area code + 7 digits, e.g. 418 555-1234)."
+      ));
+      return;
+    }
+    fetch("/api/admin/reservations", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        date: date,
+        time: document.getElementById("manual-time").value,
+        partySize: partySize,
+        name: name,
+        phone: phone,
+        notes: document.getElementById("manual-notes").value.trim(),
+        status: document.getElementById("manual-status").value,
+      }),
+    }).then(function (res) {
+      return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+    }).then(function (result) {
+      if (!result.ok) {
+        var msg = result.data && result.data.message;
+        showManualError(msg ? msg[lang()] : t("La réservation n'a pas pu être enregistrée.", "The reservation could not be saved."));
+        return;
+      }
+      closeManualForm();
+      dataEpoch += 1;
+      if (date) {
+        document.getElementById("filter-date").value = date;
+        syncDateButtons();
+        knownIds = null;
+      }
+      load({ forceRender: true });
+    }).catch(function () {
+      showManualError(t("La réservation n'a pas pu être enregistrée.", "The reservation could not be saved."));
+    });
+  });
+
+  fetch("/api/staff/session", { credentials: "same-origin" })
+    .then(function (res) { return res.json(); })
+    .then(function (data) { if (data.authenticated) showPanel(); else showLogin(); });
+})();

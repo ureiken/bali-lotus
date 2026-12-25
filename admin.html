@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Réservations — Bali Lotus</title>
+<link rel="icon" href="/assets/lotus.png" type="image/png">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body class="admin-body">
+<header class="site-header scrolled">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Bali Lotus"><img src="/assets/lotus.png" alt="" width="46" height="27"><span>Bali Lotus</span></a>
+    <div class="header-right">
+      <div class="lang" role="group" aria-label="Langue / Language">
+        <button type="button" data-lang="fr" aria-pressed="true" lang="fr">FR</button>
+        <button type="button" data-lang="en" aria-pressed="false" lang="en">EN</button>
+      </div>
+    </div>
+  </div>
+</header>
+<main class="admin-main wrap">
+  <p class="kicker"><span data-l="fr">Espace équipe</span><span data-l="en">Staff</span></p>
+  <h1 class="section-title"><span data-l="fr">Réservations</span><span data-l="en">Reservations</span></h1>
+
+  <form id="staff-login" class="admin-login">
+    <label>
+      <span data-l="fr">Code d'accès de l'équipe</span><span data-l="en">Staff access code</span>
+      <input id="staff-key" type="password" autocomplete="current-password" required>
+    </label>
+    <button class="btn btn-primary" type="submit"><span data-l="fr">Ouvrir</span><span data-l="en">Open</span></button>
+    <p id="login-error" class="res-error" role="alert" hidden></p>
+  </form>
+
+  <section id="staff-panel" hidden>
+    <button type="button" class="btn btn-primary admin-add" id="add-reservation"><span data-l="fr">+ Ajouter une réservation</span><span data-l="en">+ Add reservation</span></button>
+    <form id="manual-form" class="manual-form" hidden>
+      <h2><span data-l="fr">Nouvelle réservation</span><span data-l="en">New reservation</span></h2>
+      <div class="manual-date-block">
+        <p class="manual-date-label"><span data-l="fr">Date</span><span data-l="en">Date</span></p>
+        <input id="manual-date" type="hidden" required>
+        <div class="cal" id="manual-calendar" role="group" aria-label="Date"></div>
+        <p class="cal-legend"><span data-l="fr">Les jours fermés sont grisés et ne peuvent pas être choisis.</span><span data-l="en">Closed days are greyed out and cannot be selected.</span></p>
+      </div>
+      <label><span data-l="fr">Heure</span><span data-l="en">Time</span>
+        <select id="manual-time" required></select>
+      </label>
+      <label><span data-l="fr">Personnes</span><span data-l="en">Party size</span><input id="manual-party" type="number" min="1" max="30" step="1" value="2" required></label>
+      <label><span data-l="fr">Nom</span><span data-l="en">Name</span><input id="manual-name" type="text" autocomplete="name" required></label>
+      <label><span data-l="fr">Téléphone (facultatif)</span><span data-l="en">Phone (optional)</span><input id="manual-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="418 555-1234"></label>
+      <label><span data-l="fr">Notes (facultatif)</span><span data-l="en">Notes (optional)</span><textarea id="manual-notes" rows="3"></textarea></label>
+      <label><span data-l="fr">Statut</span><span data-l="en">Status</span>
+        <select id="manual-status">
+          <option value="confirmed">Confirmée</option>
+          <option value="pending">En attente</option>
+        </select>
+      </label>
+      <p id="manual-error" class="res-error" role="alert" hidden></p>
+      <div class="manual-actions">
+        <button class="btn btn-primary" type="submit"><span data-l="fr">Enregistrer</span><span data-l="en">Save</span></button>
+        <button class="btn btn-ghost" type="button" id="manual-cancel"><span data-l="fr">Annuler</span><span data-l="en">Cancel</span></button>
+      </div>
+    </form>
+    <div class="admin-summary">
+      <div class="admin-datebar">
+        <div class="admin-quick" role="group" aria-label="Date">
+          <button type="button" class="btn btn-ghost" id="date-today" aria-pressed="true"><span data-l="fr">Aujourd'hui</span><span data-l="en">Today</span></button>
+          <button type="button" class="btn btn-ghost" id="date-tomorrow" aria-pressed="false"><span data-l="fr">Demain</span><span data-l="en">Tomorrow</span></button>
+          <button type="button" class="btn btn-ghost" id="date-all" aria-pressed="false"><span data-l="fr">Toutes les dates</span><span data-l="en">All dates</span></button>
+        </div>
+        <label class="admin-date-field"><span data-l="fr">Date</span><span data-l="en">Date</span><input id="filter-date" type="date"></label>
+      </div>
+      <div class="kpi-row" id="kpi-row" role="group">
+        <button type="button" class="kpi-card kpi-confirmed" data-status="confirmed" aria-pressed="false">
+          <span class="kpi-label"><span data-l="fr">Confirmées</span><span data-l="en">Confirmed</span></span>
+          <span class="kpi-guests"><strong id="kpi-confirmed-guests">0</strong></span>
+          <span class="kpi-unit"><span data-l="fr">personnes</span><span data-l="en">guests</span></span>
+          <span class="kpi-count"><span id="kpi-confirmed-count">0</span> <span data-l="fr">réservations</span><span data-l="en">reservations</span></span>
+        </button>
+        <button type="button" class="kpi-card kpi-pending" data-status="pending" aria-pressed="false">
+          <span class="kpi-label"><span data-l="fr">En attente</span><span data-l="en">Pending</span></span>
+          <span class="kpi-guests"><strong id="kpi-pending-guests">0</strong></span>
+          <span class="kpi-unit"><span data-l="fr">personnes</span><span data-l="en">guests</span></span>
+          <span class="kpi-count"><span id="kpi-pending-count">0</span> <span data-l="fr">réservations</span><span data-l="en">reservations</span></span>
+        </button>
+        <button type="button" class="kpi-card kpi-declined" data-status="cancelled" aria-pressed="false">
+          <span class="kpi-label"><span data-l="fr">Refusées</span><span data-l="en">Declined</span></span>
+          <span class="kpi-guests"><strong id="kpi-declined-guests">0</strong></span>
+          <span class="kpi-unit"><span data-l="fr">personnes</span><span data-l="en">guests</span></span>
+          <span class="kpi-count"><span id="kpi-declined-count">0</span> <span data-l="fr">réservations</span><span data-l="en">reservations</span></span>
+        </button>
+      </div>
+      <div class="time-breakdown" id="time-breakdown"></div>
+    </div>
+    <div class="admin-filters">
+      <label><span data-l="fr">Statut</span><span data-l="en">Status</span>
+        <select id="filter-status">
+          <option value="">Tous</option>
+          <option value="pending">En attente</option>
+          <option value="confirmed">Confirmée</option>
+          <option value="cancelled">Refusée</option>
+        </select>
+      </label>
+      <button type="button" class="btn btn-ghost" id="refresh-btn"><span data-l="fr">Actualiser</span><span data-l="en">Refresh</span></button>
+      <button type="button" class="btn btn-ghost" id="logout-btn"><span data-l="fr">Fermer</span><span data-l="en">Sign out</span></button>
+    </div>
+    <p id="admin-live" class="admin-live"><span class="admin-live-dot" aria-hidden="true"></span><span id="admin-updated"></span></p>
+    <p id="admin-toast" class="admin-toast" role="status" hidden></p>
+    <p id="admin-banner" class="admin-banner" role="status" hidden></p>
+    <p id="admin-empty" class="closed-note" hidden></p>
+    <div id="admin-list" class="admin-list"></div>
+  </section>
+</main>
+<script src="/admin.js"></script>
+</body>
+</html>

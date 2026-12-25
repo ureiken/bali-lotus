@@ -1,0 +1,759 @@
+(function () {
+  "use strict";
+
+  var section = document.getElementById("reservation");
+  if (!section) return;
+
+  var state = { party: null, date: "", time: "", slots: [], closed: false, reason: null, reservation: null, challenge: null, calYear: 0, calMonth: 0 };
+  var HOLIDAYS = { "2026-12-23": true, "2026-12-24": true, "2026-12-25": true };
+  var els = {
+    party: document.getElementById("party-row"),
+    booking: document.getElementById("booking-panel"),
+    call: document.getElementById("call-panel"),
+    date: document.getElementById("res-date"),
+    calendar: document.getElementById("res-calendar"),
+    slots: document.getElementById("slot-row"),
+    closed: document.getElementById("closed-note"),
+    form: document.getElementById("res-form"),
+    error: document.getElementById("res-error"),
+    confirm: document.getElementById("confirm-card"),
+    submit: document.getElementById("res-submit"),
+    prompt: document.getElementById("challenge-prompt"),
+    answer: document.getElementById("challenge-answer"),
+    refresh: document.getElementById("challenge-refresh"),
+  };
+
+  function lang() { return document.documentElement.lang === "en" ? "en" : "fr"; }
+  function t(fr, en) { return lang() === "en" ? en : fr; }
+
+  function nationalDigits(phone) {
+    var value = String(phone || "").replace(/\D/g, "");
+    if (value.length === 11 && value.charAt(0) === "1") value = value.slice(1);
+    return value;
+  }
+
+  function formatPhoneGroups(digits) {
+    var head = digits.slice(0, 10);
+    var extra = digits.slice(10);
+    var out = head;
+    if (head.length > 3 && head.length <= 6) out = head.slice(0, 3) + " " + head.slice(3);
+    else if (head.length > 6) out = head.slice(0, 3) + " " + head.slice(3, 6) + "-" + head.slice(6);
+    return out + extra;
+  }
+
+  function formatPhoneDisplay(phone) {
+    var value = nationalDigits(phone);
+    if (value.length !== 10) return String(phone || "");
+    return formatPhoneGroups(value);
+  }
+
+  var fieldErrors = {};
+  var fieldOrder = ["date", "time", "name", "phone", "verification"];
+
+  function fieldMessage(key) {
+    if (key === "name") return t("Veuillez entrer votre nom.", "Please enter your name.");
+    if (key === "phone-missing") return t("Veuillez entrer votre numéro de téléphone (10 chiffres, ex. 418 555-1234).", "Please enter your phone number (10 digits, e.g. 418 555-1234).");
+    if (key === "phone-invalid") return t("Format de téléphone invalide : veuillez entrer 10 chiffres (indicatif régional + 7 chiffres, ex. 418 555-1234).", "Invalid phone format: please enter 10 digits (area code + 7 digits, e.g. 418 555-1234).");
+    if (key === "verification-missing") return t("Veuillez répondre à la question de vérification.", "Please answer the verification question.");
+    if (key === "verification-wrong") return t("La réponse de vérification est incorrecte.", "The verification answer is incorrect.");
+    if (key === "date") return t("Veuillez choisir une date.", "Please choose a date.");
+    if (key === "time") return t("Veuillez choisir une heure.", "Please choose a time.");
+    if (key === "challenge_missing") return t("La question de vérification est manquante. Actualisez-la et réessayez.", "The verification question is missing. Refresh it and try again.");
+    if (key === "challenge_expired") return t("La question de vérification a expiré. Actualisez-la et réessayez.", "The verification question has expired. Refresh it and try again.");
+    if (key === "challenge_too_fast") return t("Veuillez patienter un instant avant d'envoyer la demande.", "Please wait a moment before sending the request.");
+    if (key === "challenge_invalid") return t("La vérification a échoué. Actualisez la question et réessayez.", "The check failed. Refresh the question and try again.");
+    if (key === "challenge_replayed") return t("Cette question de vérification a déjà été utilisée. Actualisez-la et réessayez.", "This verification question was already used. Refresh it and try again.");
+    return key || "";
+  }
+
+  function fieldControl(field) {
+    if (field === "date") return els.calendar;
+    if (field === "time") return els.slots;
+    if (field === "name") return document.getElementById("res-name");
+    if (field === "phone") return document.getElementById("res-phone");
+    return els.answer;
+  }
+
+  function fieldErrorEl(field) {
+    if (field === "date") return document.getElementById("res-date-error");
+    if (field === "time") return document.getElementById("res-time-error");
+    if (field === "name") return document.getElementById("res-name-error");
+    if (field === "phone") return document.getElementById("res-phone-error");
+    return document.getElementById("challenge-answer-error");
+  }
+
+  function renderFieldError(field) {
+    var key = fieldErrors[field];
+    var control = fieldControl(field);
+    var errorEl = fieldErrorEl(field);
+    if (!control || !errorEl) return;
+    control.classList.toggle("is-invalid", !!key);
+    if (control.matches("input")) control.setAttribute("aria-invalid", key ? "true" : "false");
+    errorEl.hidden = !key;
+    errorEl.textContent = key ? fieldMessage(key) : "";
+  }
+
+  function setFieldError(field, key) {
+    fieldErrors[field] = key;
+    renderFieldError(field);
+  }
+
+  function clearFieldError(field) {
+    if (!fieldErrors[field]) return;
+    delete fieldErrors[field];
+    renderFieldError(field);
+  }
+
+  function clearFieldErrors() {
+    fieldOrder.forEach(function (field) {
+      delete fieldErrors[field];
+      renderFieldError(field);
+    });
+  }
+
+  function refreshFieldErrors() {
+    fieldOrder.forEach(renderFieldError);
+  }
+
+  function focusField(field) {
+    var control = fieldControl(field);
+    if (!control) return;
+    var target = control;
+    if (field === "date") target = control.querySelector(".cal-day:not(:disabled)") || control;
+    if (field === "time") target = control.querySelector(".slot-btn:not(:disabled)") || control;
+    var scrollTarget = field === "name" || field === "phone" || field === "verification"
+      ? (control.closest("label") || control)
+      : (control.closest(".res-block") || control);
+    scrollBelowHeader(scrollTarget);
+    if (target && target.focus) target.focus({ preventScroll: true });
+  }
+
+  function showFieldErrors(errors) {
+    clearFieldErrors();
+    errors.forEach(function (item) { setFieldError(item.field, item.key); });
+    if (errors.length) focusField(errors[0].field);
+  }
+
+  function formatPhoneField() {
+    var input = document.getElementById("res-phone");
+    var raw = input.value;
+    var start = input.selectionStart;
+    if (start == null) start = raw.length;
+    var digitsBefore = raw.slice(0, start).replace(/\D/g, "").length;
+    var all = raw.replace(/\D/g, "");
+    if (all.length === 11 && all.charAt(0) === "1") {
+      all = all.slice(1);
+      if (digitsBefore > 0) digitsBefore -= 1;
+    }
+    var formatted = formatPhoneGroups(all);
+    input.value = formatted;
+    var pos = 0;
+    var seen = 0;
+    while (pos < formatted.length && seen < digitsBefore) {
+      if (/\d/.test(formatted.charAt(pos))) seen += 1;
+      pos += 1;
+    }
+    try { input.setSelectionRange(pos, pos); } catch (e) {}
+  }
+
+  function torontoClock() {
+    var parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Toronto",
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(new Date());
+    var get = function (type) { return parts.find(function (p) { return p.type === type; }).value; };
+    return {
+      date: get("year") + "-" + get("month") + "-" + get("day"),
+      time: get("hour") + ":" + get("minute"),
+    };
+  }
+
+  function torontoToday() {
+    return torontoClock().date;
+  }
+
+  function torontoNowTime() {
+    return torontoClock().time;
+  }
+
+  function isDiningDay(dateStr) {
+    if (!dateStr || HOLIDAYS[dateStr]) return false;
+    var day = weekdayIndex(dateStr);
+    return day !== 1 && day !== 2;
+  }
+
+  function sameDayCutoffActive() {
+    var today = torontoToday();
+    return isDiningDay(today) && torontoNowTime() >= "17:00";
+  }
+
+  function formatTime(hhmm) {
+    var bits = hhmm.split(":");
+    var h = Number(bits[0]);
+    var m = bits[1];
+    if (lang() === "fr") return h + " h " + m;
+    var suffix = h >= 12 ? "PM" : "AM";
+    var hour = h % 12 || 12;
+    return hour + ":" + m + " " + suffix;
+  }
+
+  function formatDate(dateStr) {
+    var bits = dateStr.split("-").map(Number);
+    var date = new Date(Date.UTC(bits[0], bits[1] - 1, bits[2], 17));
+    return new Intl.DateTimeFormat(lang() === "fr" ? "fr-CA" : "en-CA", {
+      timeZone: "America/Toronto", weekday: "long", year: "numeric", month: "long", day: "numeric",
+    }).format(date);
+  }
+
+  function addDays(dateStr, days) {
+    var bits = dateStr.split("-").map(Number);
+    var date = new Date(Date.UTC(bits[0], bits[1] - 1, bits[2] + days, 17));
+    return date.toISOString().slice(0, 10);
+  }
+
+  function weekdayIndex(dateStr) {
+    var bits = dateStr.split("-").map(Number);
+    return new Date(Date.UTC(bits[0], bits[1] - 1, bits[2], 17)).getUTCDay();
+  }
+
+  function isClosedDay(dateStr) {
+    if (!dateStr || dateStr < torontoToday()) return true;
+    if (!isDiningDay(dateStr)) return true;
+    return dateStr === torontoToday() && torontoNowTime() >= "17:00";
+  }
+
+  function nextOpenDay() {
+    var date = torontoToday();
+    for (var i = 0; i < 62; i++) {
+      if (!isClosedDay(date)) return date;
+      date = addDays(date, 1);
+    }
+    return torontoToday();
+  }
+
+  function monthLabel(year, month) {
+    return new Intl.DateTimeFormat(lang() === "fr" ? "fr-CA" : "en-CA", {
+      month: "long", year: "numeric", timeZone: "UTC",
+    }).format(new Date(Date.UTC(year, month, 1)));
+  }
+
+  function renderCalendar() {
+    if (!els.calendar) return;
+    if (!state.calYear) {
+      var seed = (state.date || nextOpenDay()).split("-").map(Number);
+      state.calYear = seed[0];
+      state.calMonth = seed[1] - 1;
+    }
+    var today = torontoToday();
+    var first = new Date(Date.UTC(state.calYear, state.calMonth, 1, 17));
+    var startPad = (first.getUTCDay() + 6) % 7;
+    var daysInMonth = new Date(Date.UTC(state.calYear, state.calMonth + 1, 0, 17)).getUTCDate();
+    var weekdays = lang() === "fr" ? ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    var todayBits = today.split("-").map(Number);
+    var atFirstMonth = state.calYear < todayBits[0] || (state.calYear === todayBits[0] && state.calMonth <= todayBits[1] - 1);
+    els.calendar.innerHTML = "";
+    var head = document.createElement("div");
+    head.className = "cal-head";
+    var prev = document.createElement("button");
+    prev.type = "button";
+    prev.className = "cal-nav";
+    prev.textContent = "‹";
+    prev.setAttribute("aria-label", t("Mois précédent", "Previous month"));
+    prev.disabled = atFirstMonth;
+    prev.addEventListener("click", function () {
+      state.calMonth -= 1;
+      if (state.calMonth < 0) { state.calMonth = 11; state.calYear -= 1; }
+      renderCalendar();
+    });
+    var title = document.createElement("p");
+    title.className = "cal-title";
+    title.textContent = monthLabel(state.calYear, state.calMonth);
+    var next = document.createElement("button");
+    next.type = "button";
+    next.className = "cal-nav";
+    next.textContent = "›";
+    next.setAttribute("aria-label", t("Mois suivant", "Next month"));
+    next.addEventListener("click", function () {
+      state.calMonth += 1;
+      if (state.calMonth > 11) { state.calMonth = 0; state.calYear += 1; }
+      renderCalendar();
+    });
+    head.appendChild(prev);
+    head.appendChild(title);
+    head.appendChild(next);
+    var week = document.createElement("div");
+    week.className = "cal-week";
+    weekdays.forEach(function (label) {
+      var span = document.createElement("span");
+      span.textContent = label;
+      week.appendChild(span);
+    });
+    var grid = document.createElement("div");
+    grid.className = "cal-grid";
+    for (var pad = 0; pad < startPad; pad++) {
+      var empty = document.createElement("span");
+      empty.className = "cal-day is-empty";
+      grid.appendChild(empty);
+    }
+    for (var day = 1; day <= daysInMonth; day++) {
+      var dateStr = state.calYear + "-" + String(state.calMonth + 1).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cal-day";
+      btn.textContent = String(day);
+      btn.setAttribute("data-date", dateStr);
+      var closed = isClosedDay(dateStr);
+      if (closed) {
+        btn.disabled = true;
+        btn.classList.add("is-closed");
+        btn.setAttribute("aria-disabled", "true");
+      }
+      btn.setAttribute("aria-pressed", state.date === dateStr ? "true" : "false");
+      btn.addEventListener("click", function (event) {
+        selectDate(event.currentTarget.getAttribute("data-date"));
+      });
+      grid.appendChild(btn);
+    }
+    els.calendar.appendChild(head);
+    els.calendar.appendChild(week);
+    els.calendar.appendChild(grid);
+    renderCutoffNotice();
+  }
+
+  function renderCutoffNotice() {
+    var note = document.getElementById("cutoff-note");
+    if (!note) return;
+    var show = sameDayCutoffActive();
+    note.hidden = !show;
+    note.textContent = "";
+    if (!show) return;
+    note.appendChild(document.createTextNode(t(
+      "Les réservations en ligne pour ce soir ferment à 17 h 00. Pour une table ce soir, veuillez appeler au ",
+      "Online reservations for tonight close at 5:00 PM. To reserve a table for tonight, please call us at "
+    )));
+    var link = document.createElement("a");
+    link.href = "tel:4186566667";
+    link.textContent = "418 656-6667";
+    note.appendChild(link);
+    note.appendChild(document.createTextNode("."));
+  }
+
+  function syncCutoff() {
+    renderCutoffNotice();
+    if (!state.party || state.party === "5+" || els.booking.hidden) {
+      if (els.calendar && els.calendar.childNodes.length) renderCalendar();
+      return;
+    }
+    if (!state.date || isClosedDay(state.date)) selectDate(nextOpenDay());
+    else renderCalendar();
+  }
+
+  function selectDate(dateStr) {
+    if (isClosedDay(dateStr)) return;
+    state.date = dateStr;
+    els.date.value = dateStr;
+    var bits = dateStr.split("-").map(Number);
+    state.calYear = bits[0];
+    state.calMonth = bits[1] - 1;
+    renderCalendar();
+    loadSlots();
+  }
+
+  function closedMessage(reason) {
+    if (reason === "holiday") return t("Fermé pour les Fêtes.", "Closed for the holidays.");
+    if (reason === "weekly_closed") return t("Fermé le lundi et le mardi.", "Closed Mondays & Tuesdays.");
+    if (reason === "past") return t("Cette date est déjà passée.", "That date has already passed.");
+    if (reason === "same_day_cutoff") return t(
+      "Les réservations en ligne pour ce soir ferment à 17 h 00. Pour une table ce soir, veuillez appeler au 418 656-6667.",
+      "Online reservations for tonight close at 5:00 PM. To reserve a table for tonight, please call us at 418 656-6667."
+    );
+    return t("Aucun service ce jour-là.", "No seating that day.");
+  }
+
+  function setParty(value) {
+    state.party = value;
+    state.reservation = null;
+    els.confirm.hidden = true;
+    Array.prototype.forEach.call(els.party.querySelectorAll("button"), function (btn) {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-party") === String(value) ? "true" : "false");
+    });
+    var large = value === "5+";
+    els.call.hidden = !large;
+    els.booking.hidden = large || !value;
+    if (!large && value) {
+      if (!state.date || isClosedDay(state.date)) selectDate(nextOpenDay());
+      else {
+        renderCalendar();
+        loadSlots();
+      }
+      loadChallenge();
+    }
+  }
+
+  function renderChallenge() {
+    if (!state.challenge) {
+      els.prompt.textContent = t("Chargement de la vérification…", "Loading the check…");
+      return;
+    }
+    els.prompt.textContent = state.challenge.prompt[lang()] || state.challenge.prompt.fr;
+  }
+
+  function loadChallenge() {
+    state.challenge = null;
+    els.answer.value = "";
+    renderChallenge();
+    fetch("/api/reservations/challenge")
+      .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+      .then(function (result) {
+        if (!result.ok) throw new Error("challenge");
+        state.challenge = result.data;
+        renderChallenge();
+      })
+      .catch(function () {
+        state.challenge = null;
+        els.prompt.textContent = t("Impossible de charger la vérification. Actualisez.", "Could not load the check. Please refresh.");
+      });
+  }
+
+  function setBookingLocked(locked) {
+    els.booking.classList.toggle("is-closed", locked);
+    ["res-name", "res-phone", "res-email", "res-notes", "challenge-answer"].forEach(function (id) {
+      document.getElementById(id).disabled = locked;
+    });
+    els.refresh.disabled = locked;
+    els.submit.disabled = locked;
+    Array.prototype.forEach.call(els.slots.querySelectorAll("button"), function (btn) {
+      btn.disabled = locked;
+    });
+  }
+
+  function renderSlots() {
+    els.slots.innerHTML = "";
+    els.closed.hidden = true;
+    if (!state.date) {
+      setBookingLocked(false);
+      return;
+    }
+    if (state.closed || !state.slots.length) {
+      els.closed.hidden = false;
+      els.closed.textContent = closedMessage(state.reason);
+      state.time = "";
+      setBookingLocked(true);
+      return;
+    }
+    state.slots.forEach(function (slot) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "slot-btn";
+      btn.textContent = formatTime(slot);
+      btn.setAttribute("data-time", slot);
+      btn.setAttribute("aria-pressed", state.time === slot ? "true" : "false");
+      btn.addEventListener("click", function () {
+        state.time = slot;
+        clearFieldError("time");
+        renderSlots();
+      });
+      els.slots.appendChild(btn);
+    });
+    setBookingLocked(false);
+  }
+
+  function loadSlots() {
+    state.date = els.date.value;
+    state.time = "";
+    var requested = state.date;
+    if (!state.date) { state.slots = []; state.closed = false; renderSlots(); return; }
+    fetch("/api/availability?date=" + encodeURIComponent(requested))
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        if (state.date !== requested) return;
+        state.slots = (data.slots || []).filter(function (slot) { return slot <= "20:00"; });
+        state.closed = !!data.closed || !state.slots.length;
+        state.reason = data.reason || (state.slots.length ? null : "weekly_closed");
+        if (data.reason === "holiday" || data.reason === "weekly_closed" || data.reason === "past" || data.reason === "same_day_cutoff") state.closed = true;
+        renderSlots();
+      })
+      .catch(function () {
+        if (state.date !== requested) return;
+        state.slots = [];
+        state.closed = true;
+        state.reason = null;
+        els.closed.hidden = false;
+        els.closed.textContent = t("Impossible de charger les heures. Réessayez.", "Could not load times. Please try again.");
+        setBookingLocked(true);
+      });
+  }
+
+  function showError(message) {
+    els.error.hidden = !message;
+    els.error.textContent = message || "";
+  }
+
+  function icsStamp(dateStr, timeStr) {
+    return dateStr.replace(/-/g, "") + "T" + timeStr.replace(":", "") + "00";
+  }
+
+  function downloadIcs(resv) {
+    var endMinutes = Number(resv.time.slice(0, 2)) * 60 + Number(resv.time.slice(3)) + 90;
+    var end = String(Math.floor(endMinutes / 60)).padStart(2, "0") + ":" + String(endMinutes % 60).padStart(2, "0");
+    var body = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Bali Lotus//Reservation//FR",
+      "BEGIN:VEVENT",
+      "UID:" + resv.confirmationCode + "@bali-lotus",
+      "DTSTAMP:" + icsStamp(torontoToday(), "12:00") ,
+      "DTSTART;TZID=America/Toronto:" + icsStamp(resv.date, resv.time),
+      "DTEND;TZID=America/Toronto:" + icsStamp(resv.date, end),
+      "SUMMARY:Bali Lotus — " + t("demande en attente ", "pending request ") + resv.confirmationCode,
+      "DESCRIPTION:" + t("Demande en attente, non confirmée tant que le restaurant n'a pas envoyé un SMS ou rappelé. Référence ", "Pending request, not confirmed until the restaurant sends an SMS or calls back. Reference ") + resv.confirmationCode,
+      "LOCATION:3185 chemin Sainte-Foy\\, Québec",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+    var blob = new Blob([body], { type: "text/calendar;charset=utf-8" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = resv.confirmationCode + ".ics";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  function scrollBelowHeader(el) {
+    if (!el) return;
+    var header = document.querySelector(".site-header");
+    var offset = (header ? header.getBoundingClientRect().height : 68) + 12;
+    var top = el.getBoundingClientRect().top + window.scrollY - offset;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  }
+
+  function renderConfirm(resv) {
+    els.booking.hidden = true;
+    els.call.hidden = true;
+    els.confirm.hidden = false;
+    els.confirm.innerHTML = "";
+    var title = document.createElement("h3");
+    title.textContent = t("Demande reçue — en attente de confirmation", "Request received — pending confirmation");
+    var pending = document.createElement("p");
+    pending.className = "pending-note";
+    pending.textContent = t(
+      "Votre demande est en attente et n'est pas confirmée tant que nous ne vous avons pas envoyé un SMS ou rappelé pour confirmer.",
+      "Your request is pending and is not confirmed until we send you an SMS or call you back to confirm."
+    );
+    var codeLabel = document.createElement("p");
+    codeLabel.className = "confirm-code-label";
+    codeLabel.textContent = t("Référence de la demande en attente", "Pending request reference");
+    var code = document.createElement("p");
+    code.className = "confirm-code";
+    code.textContent = resv.confirmationCode;
+    var list = document.createElement("dl");
+    [
+      [t("Date", "Date"), formatDate(resv.date)],
+      [t("Heure", "Time"), formatTime(resv.time)],
+      [t("Personnes", "Guests"), String(resv.partySize)],
+      [t("Nom", "Name"), resv.name],
+      [t("Téléphone", "Phone"), formatPhoneDisplay(resv.phone)],
+      [t("Adresse", "Address"), "3185, chemin Sainte-Foy, Québec"],
+      [t("Restaurant", "Restaurant"), "418 656-6667"],
+    ].forEach(function (pair) {
+      var dt = document.createElement("dt");
+      var dd = document.createElement("dd");
+      dt.textContent = pair[0];
+      dd.textContent = pair[1];
+      list.appendChild(dt);
+      list.appendChild(dd);
+    });
+    var actions = document.createElement("div");
+    actions.className = "confirm-actions";
+    var cal = document.createElement("button");
+    cal.type = "button";
+    cal.className = "btn btn-primary";
+    cal.textContent = t("Ajouter la demande en attente au calendrier", "Add pending request to calendar");
+    cal.addEventListener("click", function () { downloadIcs(resv); });
+    var again = document.createElement("button");
+    again.type = "button";
+    again.className = "btn btn-ghost";
+    again.textContent = t("Faire une autre réservation", "Make another reservation");
+    again.addEventListener("click", resetForm);
+    actions.appendChild(cal);
+    actions.appendChild(again);
+    els.confirm.appendChild(title);
+    els.confirm.appendChild(pending);
+    els.confirm.appendChild(codeLabel);
+    els.confirm.appendChild(code);
+    els.confirm.appendChild(list);
+    els.confirm.appendChild(actions);
+  }
+
+  function resetForm() {
+    state.party = null;
+    state.time = "";
+    state.reservation = null;
+    els.form.reset();
+    els.date.value = "";
+    state.date = "";
+    state.calYear = 0;
+    state.calMonth = 0;
+    if (els.calendar) els.calendar.innerHTML = "";
+    els.confirm.hidden = true;
+    els.booking.hidden = true;
+    els.call.hidden = true;
+    els.slots.innerHTML = "";
+    els.closed.hidden = true;
+    showError("");
+    clearFieldErrors();
+    state.challenge = null;
+    Array.prototype.forEach.call(els.party.querySelectorAll("button"), function (btn) {
+      btn.setAttribute("aria-pressed", "false");
+    });
+    requestAnimationFrame(function () {
+      scrollBelowHeader(section.querySelector(".res-card") || section);
+    });
+  }
+
+  els.party.addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-party]");
+    if (btn) setParty(btn.getAttribute("data-party") === "5+" ? "5+" : Number(btn.getAttribute("data-party")));
+  });
+  els.date.addEventListener("change", function () {
+    state.date = els.date.value;
+    if (state.date) clearFieldError("date");
+    if (state.date) {
+      var bits = state.date.split("-").map(Number);
+      state.calYear = bits[0];
+      state.calMonth = bits[1] - 1;
+    }
+    renderCalendar();
+    loadSlots();
+  });
+  els.calendar.addEventListener("click", function (e) {
+    if (e.target.closest(".cal-day:not(:disabled)")) clearFieldError("date");
+  });
+  els.refresh.addEventListener("click", function () {
+    clearFieldError("verification");
+    loadChallenge();
+  });
+  document.getElementById("res-name").addEventListener("input", function () { clearFieldError("name"); });
+  document.getElementById("res-phone").addEventListener("input", function () {
+    formatPhoneField();
+    clearFieldError("phone");
+  });
+  els.answer.addEventListener("input", function () { clearFieldError("verification"); });
+  document.getElementById("res-phone").addEventListener("blur", function () {
+    var formatted = formatPhoneDisplay(this.value);
+    if (nationalDigits(this.value).length === 10) this.value = formatted;
+  });
+
+  function sendBooking() {
+    var name = document.getElementById("res-name").value.trim();
+    var phone = formatPhoneDisplay(document.getElementById("res-phone").value);
+    var challenge = state.challenge;
+    els.submit.disabled = true;
+    fetch("/api/reservations", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        partySize: state.party,
+        date: state.date,
+        time: state.time,
+        name: name,
+        phone: phone,
+        email: document.getElementById("res-email").value.trim(),
+        notes: document.getElementById("res-notes").value.trim(),
+        website: document.getElementById("res-website").value,
+        challengeNonce: challenge.nonce,
+        challengeIssuedAt: challenge.issuedAt,
+        challengeA: challenge.a,
+        challengeB: challenge.b,
+        challengeSignature: challenge.signature,
+        challengeAnswer: els.answer.value.trim(),
+      }),
+    }).then(function (res) { return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; }); })
+      .then(function (result) {
+        setBookingLocked(!!state.closed);
+        if (!result.ok) {
+          var data = result.data || {};
+          var serverField = data.field;
+          if (serverField === "name" || serverField === "phone" || serverField === "verification" || serverField === "date" || serverField === "time") {
+            var key = serverField;
+            if (serverField === "phone") key = data.error === "missing_phone" ? "phone-missing" : "phone-invalid";
+            if (serverField === "verification") {
+              key = data.error === "challenge_wrong" ? "verification-wrong" : (data.error === "challenge_answer_missing" ? "verification-missing" : (data.error || "challenge_invalid"));
+            }
+            showFieldErrors([{ field: serverField, key: key }]);
+          } else {
+            var msg = data.message;
+            showError(msg ? msg[lang()] : t("La réservation n'a pas pu être enregistrée.", "The reservation could not be saved."));
+          }
+          loadChallenge();
+          return;
+        }
+        state.reservation = result.data.reservation;
+        renderConfirm(state.reservation);
+        requestAnimationFrame(function () { scrollBelowHeader(els.confirm); });
+      })
+      .catch(function () {
+        setBookingLocked(!!state.closed);
+        showError(t("La réservation n'a pas pu être enregistrée.", "The reservation could not be saved."));
+        loadChallenge();
+      });
+  }
+
+  els.form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    showError("");
+    if (!state.party || state.party === "5+") return;
+    if (state.closed) {
+      clearFieldErrors();
+      showError(closedMessage(state.reason));
+      return;
+    }
+    var errors = [];
+    if (!state.date) errors.push({ field: "date", key: "date" });
+    if (!state.time) errors.push({ field: "time", key: "time" });
+    var name = document.getElementById("res-name").value.trim();
+    var phone = document.getElementById("res-phone").value.trim();
+    if (name.length < 2) errors.push({ field: "name", key: "name" });
+    if (!phone) errors.push({ field: "phone", key: "phone-missing" });
+    else if (nationalDigits(phone).length !== 10) errors.push({ field: "phone", key: "phone-invalid" });
+    var answer = els.answer.value.trim();
+    if (!answer) errors.push({ field: "verification", key: "verification-missing" });
+    else if (!state.challenge || Number(answer) !== state.challenge.a + state.challenge.b) {
+      errors.push({ field: "verification", key: "verification-wrong" });
+    }
+    if (errors.length) {
+      showFieldErrors(errors);
+      return;
+    }
+    clearFieldErrors();
+    var wait = 2100 - (Date.now() - Number(state.challenge.issuedAt));
+    if (wait > 0) {
+      els.submit.disabled = true;
+      setTimeout(sendBooking, wait);
+      return;
+    }
+    sendBooking();
+  });
+
+  new MutationObserver(function () {
+    if (state.reservation) renderConfirm(state.reservation);
+    else {
+      renderCalendar();
+      renderSlots();
+      renderChallenge();
+      renderCutoffNotice();
+      refreshFieldErrors();
+    }
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+
+  function handleHash() {
+    if (location.hash === "#reserver") {
+      history.replaceState(null, "", "#reservation");
+      section.scrollIntoView();
+    }
+  }
+  window.addEventListener("hashchange", handleHash);
+  handleHash();
+  setInterval(syncCutoff, 30000);
+})();

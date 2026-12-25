@@ -1,0 +1,68 @@
+.reservation{background:radial-gradient(ellipse 60% 40% at 50% 0%,rgba(239,90,166,.12),transparent 70%),var(--bg);padding-bottom:180px}
+[hidden]{display:none !important}
+button.btn{cursor:pointer;font-family:inherit}
+button.btn-ghost{background:transparent;color:var(--ink)}
+.res-card{max-width:760px;margin:0 auto;border:1px solid var(--line);border-radius:24px;padding:clamp(24px,4vw,40px);background:linear-gradient(180deg,var(--bg-3),var(--bg-2))}
+.res-label{display:block;margin:0 0 12px;font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:var(--gold)}
+.party-row,.slot-row{display:flex;flex-wrap:wrap;gap:10px}
+.party-btn,.slot-btn{min-width:64px;min-height:52px;padding:0 16px;border-radius:14px;border:1px solid var(--line-strong);background:transparent;color:var(--ink);cursor:pointer;font-size:18px}
+.party-btn[aria-pressed="true"],.slot-btn[aria-pressed="true"]{background:var(--pink);border-color:var(--pink);color:#fff}
+.res-block{margin-top:28px}
+.res-note,.closed-note,.call-note{margin:0;color:var(--muted);font-family:var(--serif);font-size:22px;line-height:1.45}
+.closed-note{padding:14px 16px;border:1px solid var(--line-strong);border-radius:14px;background:rgba(216,185,138,.08);color:var(--ink)}
+#booking-panel.is-closed .res-form,
+#booking-panel.is-closed .slot-row{opacity:.42;filter:grayscale(.35)}
+#booking-panel.is-closed .res-form input,
+#booking-panel.is-closed .res-form textarea,
+#booking-panel.is-closed .res-form button,
+#booking-panel.is-closed .slot-btn{cursor:not-allowed}
+.cal{border:1px solid var(--line);border-radius:18px;padding:14px;background:rgba(12,10,9,.35)}
+.cal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.cal-title{margin:0;font-family:var(--serif);font-size:26px;color:var(--ink);text-transform:capitalize}
+.cal-nav{min-width:44px;min-height:44px;border-radius:12px;border:1px solid var(--line-strong);background:transparent;color:var(--ink);cursor:pointer;font-size:22px}
+.cal-nav:disabled{opacity:.35;cursor:not-allowed}
+.cal-week,.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal-week span{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.08em;text-transform:uppercase;padding:4px 0}
+.cal-day{min-height:44px;border-radius:12px;border:1px solid transparent;background:transparent;color:var(--ink);cursor:pointer;font:inherit}
+.cal-day[aria-pressed="true"]{background:var(--pink);border-color:var(--pink);color:#fff}
+.cal-day.is-closed,.cal-day:disabled{color:rgba(244,236,226,.32);background:rgba(255,255,255,.03);border-color:transparent;cursor:not-allowed;text-decoration:line-through}
+.cal-day.is-empty{visibility:hidden;pointer-events:none}
+.cal-legend{margin:10px 0 0;color:var(--muted);font-size:14px}
+.cutoff-note{margin:12px 0 0;padding:14px 16px;border:1px solid var(--line-strong);border-radius:14px;background:rgba(239,90,166,.08);color:var(--ink);font-family:var(--serif);font-size:20px;line-height:1.45}
+.cutoff-note a{color:var(--pink-soft);text-decoration:underline;white-space:nowrap}
+@media (max-width:640px){
+  .res-card{padding:18px 14px}
+  .cal{padding:10px 6px}
+  .cal-week,.cal-grid{gap:4px}
+  .cal-day{min-height:44px;font-size:16px}
+}
+.pending-note{margin:0;padding:14px 16px;border:1px solid var(--line-strong);border-radius:14px;background:rgba(239,90,166,.08);color:var(--ink);font-family:var(--serif);font-size:22px;line-height:1.4}
+.call-panel{margin-top:28px;padding:24px;border:1px solid var(--line);border-radius:18px;background:rgba(239,90,166,.06);text-align:center}
+.call-panel .btn{margin-top:18px}
+.res-form{display:grid;gap:16px;margin-top:8px}
+.res-form label{display:grid;gap:6px;color:var(--muted);font-size:15px}
+.res-form input,.res-form textarea,.res-form select{width:100%;min-height:48px;border-radius:12px;border:1px solid var(--line-strong);background:var(--bg);color:var(--ink);padding:10px 14px;font:inherit}
+.res-form textarea{min-height:96px;resize:vertical}
+.res-form input.is-invalid,.cal.is-invalid,.slot-row.is-invalid{border-color:var(--pink);box-shadow:0 0 0 1px var(--pink)}
+.slot-row.is-invalid{border:1px solid var(--pink);border-radius:14px;padding:8px}
+.field-error,.res-error{margin:0;color:var(--pink-soft);font-size:15px;line-height:1.4}
+.field-error{font-family:var(--sans)}
+.challenge{display:grid;gap:10px;padding:16px;border:1px solid var(--line);border-radius:16px;background:rgba(216,185,138,.05)}
+.challenge-prompt{margin:0;font-family:var(--serif);font-size:26px;color:var(--ink)}
+.challenge-row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.challenge-answer{flex:1 1 160px}
+.challenge-row .btn{min-height:48px}
+.res-card,.confirm-card{scroll-margin-top:calc(var(--header-h) + 12px)}
+.confirm-card{display:grid;gap:10px;margin-top:28px}
+.confirm-card h3{margin:0;font-family:var(--script);font-weight:400;font-size:clamp(32px,6vw,48px);color:var(--pink-soft);line-height:1.05}
+.confirm-code-label{margin:8px 0 0;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;font-size:13px}
+.confirm-code{font-family:var(--serif);font-size:36px;color:var(--gold-soft);letter-spacing:.08em;margin:0}
+.confirm-card dl{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;margin:8px 0 0}
+.confirm-card dt{color:var(--muted)}
+.confirm-card dd{margin:0}
+.confirm-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+@media (max-width:640px){
+  .party-btn{flex:1 1 56px}
+  .confirm-actions .btn,.challenge-row .btn{width:100%}
+}

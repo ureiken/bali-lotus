@@ -87,7 +87,7 @@ window.BL_MENU = {
       ["Soupe du jour", "Soup of the day"], ["Rouleaux impériaux (2)", "Imperial rolls (2)"],
       ["Brochettes orientales (poulet)", "Oriental skewers (chicken)", "ou", "or"], ["Porc Kirirom", "Kirirom Pork", "ou", "or"], ["Poulet Kroeung", "Kroeung Chicken"],
       ["Accompagné de riz blanc", "Served with white rice"], ["Dessert", "Dessert"], ["Thé au jasmin ou café", "Jasmine tea or coffee"] ] },
-    { n: ["Souper Gastronomique", "Gourmet Dinner"], p: "38,95", u: ["par personne", "per person"], lines: [
+    { n: ["Souper Gastronomique", "Gourmet Dinner"], p: "38,95", u: ["par personne", "per person"], featured: true, lines: [
       ["Une soupe au choix", "A soup of your choice"], ["Rouleaux impériaux (2)", "Imperial rolls (2)"], ["Un plat de votre choix", "A dish of your choice"],
       ["Accompagné de riz ou vermicelle (sauf certains plats sans riz)", "Served with rice or vermicelli (except certain dishes without rice)"], ["Dessert", "Dessert"], ["Thé au jasmin ou café", "Jasmine tea or coffee"] ] },
     { n: ["Souper du Roi", "King's Dinner"], p: "39,95", u: ["par personne", "per person"], lines: [
@@ -99,7 +99,7 @@ window.BL_MENU = {
     { n: ["Souper du Lotus", "Lotus Dinner"], p: "38,95", u: ["par personne", "per person"], lines: [
       ["Une soupe au choix", "A soup of your choice"], ["Rouleaux impériaux (2)", "Imperial rolls (2)"], ["Crevettes d'Angkor (sautées aux champignons, piments verts et rouges)", "Angkor Shrimp (stir-fried with mushrooms, green and red peppers)"],
       ["Un riz ou vermicelle", "Rice or vermicelli"], ["Dessert", "Dessert"], ["Thé au jasmin ou café", "Jasmine tea or coffee"] ] },
-    { n: ["Souper du Bali", "Bali Dinner"], p: "78,95", u: ["pour 2 personnes", "for 2 people"], featured: true, lines: [
+    { n: ["Souper du Bali", "Bali Dinner"], p: "78,95", u: ["pour 2 personnes", "for 2 people"], lines: [
       ["2 soupes de votre choix", "2 soups of your choice"], ["Rouleaux impériaux (4)", "Imperial rolls (4)"], ["Salade Phom Penh", "Phnom Penh Salad"],
       ["Poulet Pai Linh (sauté aux légumes avec sauce du chef)", "Pai Linh Chicken (stir-fried with vegetables, chef's sauce)"], ["Crevettes Chieng Maï (sautées aux légumes avec sauce orientale)", "Chiang Mai Shrimp (stir-fried with vegetables, oriental sauce)"],
       ["Accompagné de riz ou vermicelle", "Served with rice or vermicelli"], ["Dessert", "Dessert"], ["Thé au jasmin ou café", "Jasmine tea or coffee"] ] }

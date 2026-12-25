@@ -68,7 +68,8 @@
         return s + '</li>';
       }).join("");
       var unit = L(t.u);
-      return '<article class="tdh-card' + (t.featured ? ' featured' : '') + '"><img class="mini" src="assets/lotus.png" alt="" width="44" height="25"><h3>' + esc(N(t.n)) + '</h3><ol>' + lines + '</ol><div class="tdh-price"><b>' + price(t.p) + '</b>' + (unit ? '<span>' + esc(unit) + '</span>' : '') + '</div></article>';
+      var badge = t.featured ? '<p class="tdh-badge">' + esc(lang === "fr" ? "Le plus populaire · Recommandé" : "Most Popular · Recommended") + '</p>' : '';
+      return '<article class="tdh-card' + (t.featured ? ' featured' : '') + '">' + badge + '<img class="mini" src="assets/lotus.png" alt="" width="44" height="25"><h3>' + esc(N(t.n)) + '</h3><ol>' + lines + '</ol><div class="tdh-price"><b>' + price(t.p) + '</b>' + (unit ? '<span>' + esc(unit) + '</span>' : '') + '</div></article>';
     }).join("");
   }
 

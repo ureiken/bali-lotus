@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="takeout.css">
 <link rel="stylesheet" href="consent.css">
+<link rel="stylesheet" href="reservation.css">
 <script src="site-config.js"></script>
 <script>/* Commande en ligne : visible seulement si takeoutEnabled vaut true / online takeout shown only when takeoutEnabled is true */if(window.BL_CONFIG&&window.BL_CONFIG.takeoutEnabled===true)document.documentElement.classList.add("takeout-on");</script>
 <!-- Google Analytics (G-LJ3X86DPNV) : chargé par consent.js seulement après consentement (Loi 25) / loaded by consent.js only after consent (Law 25) -->
@@ -86,6 +87,7 @@
       <a href="#menu"><span data-l="fr">Menu</span><span data-l="en">Menu</span></a>
       <a href="#tabledhote"><span data-l="fr">Table d'hôte</span><span data-l="en">Table d'hôte</span></a>
       <a href="#heures"><span data-l="fr">Heures</span><span data-l="en">Hours</span></a>
+      <a href="#reservation"><span data-l="fr">Réserver</span><span data-l="en">Reserve</span></a>
       <a href="#visite"><span data-l="fr">Nous visiter</span><span data-l="en">Visit us</span></a>
       <a class="nav-takeout takeout-entry" href="#emporter"><span data-l="fr">Pour emporter</span><span data-l="en">Takeout</span></a>
     </nav>
@@ -106,7 +108,8 @@
         <span data-l="en">The flavours of Cambodia, Vietnam and Thailand,<br>gathered at one table.</span>
       </p>
       <div class="hero-cta">
-        <a class="btn btn-primary" href="#menu"><span data-l="fr">Découvrir le menu</span><span data-l="en">Explore the menu</span></a>
+        <a class="btn btn-primary" href="#reservation"><span data-l="fr">Réserver</span><span data-l="en">Reserve</span></a>
+        <a class="btn btn-ghost" href="#menu"><span data-l="fr">Découvrir le menu</span><span data-l="en">Explore the menu</span></a>
         <a class="btn btn-ghost btn-takeout takeout-entry" href="#emporter"><span data-l="fr">Commander pour emporter</span><span data-l="en">Order takeout</span></a>
         <a class="btn btn-ghost" href="tel:+14186566667"><span data-l="fr">Appeler · 418 656-6667</span><span data-l="en">Call · 418 656-6667</span></a>
       </div>
@@ -220,6 +223,72 @@
     </div>
   </section>
 
+  <!-- RESERVATION -->
+  <section class="section reservation" id="reservation">
+    <span id="reserver" hidden></span>
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="kicker"><span data-l="fr">Votre table</span><span data-l="en">Your table</span></p>
+        <h2 class="section-title"><span data-l="fr">Réserver</span><span data-l="en">Reserve</span></h2>
+        <p class="section-lead"><span data-l="fr">Réservez en ligne pour 1 à 4 personnes. Pour 5 personnes ou plus, appelez-nous.</span><span data-l="en">Book online for 1 to 4 guests. For 5 or more, please call us.</span></p>
+        <div class="orn" aria-hidden="true"><img src="assets/lotus.png" alt=""></div>
+      </div>
+      <div class="res-card reveal">
+        <p class="res-label" id="party-label"><span data-l="fr">Nombre de personnes</span><span data-l="en">Party size</span></p>
+        <div class="party-row" id="party-row" role="group" aria-labelledby="party-label">
+          <button type="button" class="party-btn" data-party="1" aria-pressed="false">1</button>
+          <button type="button" class="party-btn" data-party="2" aria-pressed="false">2</button>
+          <button type="button" class="party-btn" data-party="3" aria-pressed="false">3</button>
+          <button type="button" class="party-btn" data-party="4" aria-pressed="false">4</button>
+          <button type="button" class="party-btn" data-party="5+" aria-pressed="false">5+</button>
+        </div>
+
+        <div class="call-panel" id="call-panel" hidden>
+          <p class="call-note"><span data-l="fr">Pour une table de 5 personnes ou plus, la réservation se fait par téléphone. Nous serons heureux de vous accueillir.</span><span data-l="en">For a table of 5 or more, reservations are made by phone. We will be happy to welcome you.</span></p>
+          <a class="btn btn-primary" href="tel:+14186566667"><span data-l="fr">Appeler · 418 656-6667</span><span data-l="en">Call · 418 656-6667</span></a>
+        </div>
+
+        <div id="booking-panel" hidden>
+          <div class="res-block">
+            <p class="res-label" id="date-label"><span data-l="fr">Date</span><span data-l="en">Date</span></p>
+            <input id="res-date" type="hidden">
+            <div class="cal" id="res-calendar" role="group" aria-labelledby="date-label"></div>
+            <p class="cutoff-note" id="cutoff-note" role="status" hidden></p>
+            <p class="field-error" id="res-date-error" role="alert" hidden></p>
+            <p class="cal-legend"><span data-l="fr">Les jours fermés sont grisés et ne peuvent pas être choisis.</span><span data-l="en">Closed days are greyed out and cannot be selected.</span></p>
+          </div>
+          <div class="res-block slot-block">
+            <p class="res-label"><span data-l="fr">Heure</span><span data-l="en">Time</span></p>
+            <p class="closed-note" id="closed-note" hidden></p>
+            <div class="slot-row" id="slot-row" role="group" aria-label="Heures disponibles"></div>
+            <p class="field-error" id="res-time-error" role="alert" hidden></p>
+          </div>
+          <form class="res-form res-block" id="res-form" novalidate>
+            <label class="hp" aria-hidden="true">Website<input id="res-website" name="website" type="text" tabindex="-1" autocomplete="off"></label>
+            <label><span data-l="fr">Nom complet</span><span data-l="en">Full name</span><input id="res-name" name="name" type="text" autocomplete="name" required aria-describedby="res-name-error"><span class="field-error" id="res-name-error" role="alert" hidden></span></label>
+            <label><span data-l="fr">Téléphone</span><span data-l="en">Phone</span><input id="res-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="418 555-1234" required aria-describedby="res-phone-error"><span class="field-error" id="res-phone-error" role="alert" hidden></span></label>
+            <label><span data-l="fr">Courriel (facultatif)</span><span data-l="en">Email (optional)</span><input id="res-email" name="email" type="email" autocomplete="email"></label>
+            <label><span data-l="fr">Demandes spéciales ou allergies (facultatif)</span><span data-l="en">Special requests or allergies (optional)</span><textarea id="res-notes" name="notes" rows="3"></textarea></label>
+            <p class="res-note"><span data-l="fr">Vos coordonnées servent uniquement à cette réservation.</span><span data-l="en">Your details are used only for this reservation.</span></p>
+            <div class="challenge" id="challenge-box">
+              <p class="res-label"><span data-l="fr">Vérification</span><span data-l="en">Verification</span></p>
+              <p class="challenge-prompt" id="challenge-prompt"></p>
+              <div class="challenge-row">
+                <label class="challenge-answer"><span data-l="fr">Votre réponse</span><span data-l="en">Your answer</span><input id="challenge-answer" name="challengeAnswer" type="text" inputmode="numeric" autocomplete="off" required aria-describedby="challenge-answer-error"><span class="field-error" id="challenge-answer-error" role="alert" hidden></span></label>
+                <button type="button" class="btn btn-ghost" id="challenge-refresh"><span data-l="fr">Actualiser</span><span data-l="en">Refresh</span></button>
+              </div>
+            </div>
+            <p class="res-note pending-note"><span data-l="fr">Votre demande sera en attente et ne sera pas confirmée tant que nous ne vous aurons pas envoyé un SMS ou rappelé pour confirmer.</span><span data-l="en">Your request will be pending and will not be confirmed until we send you an SMS or call you back to confirm.</span></p>
+            <p class="res-error" id="res-error" role="alert" hidden></p>
+            <button class="btn btn-primary" id="res-submit" type="submit"><span data-l="fr">Envoyer la demande</span><span data-l="en">Send reservation request</span></button>
+          </form>
+        </div>
+
+        <div class="confirm-card" id="confirm-card" hidden></div>
+      </div>
+    </div>
+  </section>
+
   <!-- VISIT -->
   <section class="section visit" id="visite">
     <div class="wrap">
@@ -241,7 +310,7 @@
           <a class="big-link" href="tel:+14186566667">418 656-6667</a>
           <p data-l="fr">Appelez-nous pour réserver, commander pour emporter ou connaître nos heures d'ouverture.</p>
           <p data-l="en">Call us to reserve, order take-out, or check our opening hours.</p>
-          <div class="v-actions"><a class="btn btn-primary takeout-entry" href="#emporter"><span data-l="fr">Commander pour emporter</span><span data-l="en">Order takeout</span></a><a class="btn btn-ghost" href="tel:+14186566667"><span data-l="fr">Appeler</span><span data-l="en">Call now</span></a></div>
+          <div class="v-actions"><a class="btn btn-primary" href="#reservation"><span data-l="fr">Réserver</span><span data-l="en">Reserve</span></a><a class="btn btn-primary takeout-entry" href="#emporter"><span data-l="fr">Commander pour emporter</span><span data-l="en">Order takeout</span></a><a class="btn btn-ghost" href="tel:+14186566667"><span data-l="fr">Appeler</span><span data-l="en">Call now</span></a></div>
         </div>
         <div class="v-card reveal">
           <h3><span data-l="fr">Bon à savoir</span><span data-l="en">Good to know</span></h3>
@@ -309,6 +378,7 @@
     <a href="#menu">Menu</a>
     <a href="#tabledhote"><span data-l="fr">Table d'hôte</span><span data-l="en">Table d'hôte</span></a>
     <a class="takeout-entry" href="#emporter"><span data-l="fr">Pour emporter</span><span data-l="en">Takeout</span></a>
+    <a href="#reservation"><span data-l="fr">Réserver</span><span data-l="en">Reserve</span></a>
     <a href="#heures"><span data-l="fr">Heures</span><span data-l="en">Hours</span></a>
   </div>
   <small>© <span id="year">2026</span> Restaurant Bali Lotus</small>
@@ -362,5 +432,6 @@
 <script src="app.js"></script>
 <script src="takeout.js"></script>
 <script src="consent.js"></script>
+<script src="reservation.js"></script>
 </body>
 </html>
