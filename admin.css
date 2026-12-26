@@ -193,6 +193,10 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 .scan-panel h2{margin:0;font-family:var(--serif);font-size:28px;font-weight:500}
 .scan-preview{max-width:100%;max-height:320px;border-radius:12px;object-fit:contain}
 .scan-status{margin:0;color:var(--muted)}
+.scan-status.is-busy{display:flex;align-items:center;gap:10px;color:var(--ink);font-weight:600;font-size:16px}
+.scan-spinner{flex:0 0 auto;width:22px;height:22px;border-radius:50%;border:3px solid var(--line-strong);border-top-color:var(--pink);animation:scan-spin .8s linear infinite}
+@keyframes scan-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.scan-spinner{animation-duration:2s}}
 .scan-rows{display:grid;gap:12px}
 .scan-row{border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:10px}
 .scan-row.is-low{border-color:rgba(224,107,107,.75);box-shadow:inset 3px 0 0 #e06b6b}

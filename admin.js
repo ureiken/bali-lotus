@@ -40,6 +40,7 @@
     if (lastUpdatedAt) document.getElementById("admin-updated").textContent = updatedLabel();
     if (typeof syncPushState === "function") syncPushState();
     if (typeof syncVoice === "function") syncVoice();
+    if (typeof syncScan === "function") syncScan();
     if (typeof renderScanRows === "function" && scanRows && scanRows.length) renderScanRows();
     if (!panel.hidden) load({ forceRender: true });
   }
@@ -2089,6 +2090,9 @@
       ));
       return;
     }
+    var submitBtn = e.target.querySelector('button[type="submit"]');
+    if (submitBtn && submitBtn.disabled) return;
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = t("Enregistrement…", "Saving…"); }
     fetch("/api/admin/reservations", {
       method: "POST",
       credentials: "same-origin",
@@ -2124,6 +2128,8 @@
       load({ forceRender: true });
     }).catch(function () {
       showManualError(t("La réservation n'a pas pu être enregistrée.", "The reservation could not be saved."));
+    }).then(function () {
+      if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = t("Enregistrer", "Save"); }
     });
   });
 
@@ -2134,21 +2140,45 @@
      Never auto-imports. Backend unavailable = FR/EN "coming soon" state. */
   var scanRows = [];
   var scanBusy = false;
+  var scanPhase = ""; /* "" | "scanning" | "importing" */
+  var scanProgress = { done: 0, total: 0 };
   var scanPanel = document.getElementById("scan-panel");
   var scanStatusEl = document.getElementById("scan-status");
   var scanRowsEl = document.getElementById("scan-rows");
   var scanImportBtn = document.getElementById("scan-import");
 
+  function setScanStatus(text, busy) {
+    scanStatusEl.innerHTML = "";
+    if (busy) {
+      var spin = document.createElement("span");
+      spin.className = "scan-spinner";
+      spin.setAttribute("aria-hidden", "true");
+      scanStatusEl.appendChild(spin);
+    }
+    scanStatusEl.appendChild(document.createTextNode(text));
+    scanStatusEl.classList.toggle("is-busy", !!busy);
+  }
+
   function syncScan() {
     var n = scanRows.filter(function (r) { return r.checked && !r.done; }).length;
-    scanImportBtn.textContent = t("Importer (" + n + ")", "Import (" + n + ")");
+    if (scanPhase === "scanning") {
+      scanImportBtn.textContent = t("Analyse en cours…", "Scanning…");
+    } else if (scanPhase === "importing") {
+      scanImportBtn.textContent = t(
+        "Importation en cours… (" + scanProgress.done + "/" + scanProgress.total + ")",
+        "Importing… (" + scanProgress.done + "/" + scanProgress.total + ")");
+    } else {
+      scanImportBtn.textContent = t("Importer (" + n + ")", "Import (" + n + ")");
+    }
     scanImportBtn.disabled = scanBusy || n === 0;
+    scanImportBtn.setAttribute("aria-busy", scanBusy ? "true" : "false");
     document.getElementById("scan-book").disabled = scanBusy;
+    document.getElementById("scan-cancel").disabled = scanBusy;
   }
 
   function scanNormName(name) {
     return String(name || "").toLowerCase().normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+      .replace(/[\u0300-\u036f]/g, "").replace(/['’`]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   }
 
   function scanNormalizeRow(raw) {
@@ -2165,16 +2195,48 @@
       tables: tables,
       notes: String(raw.notes || "").trim(),
       confidence: Math.min(1, Math.max(0, conf)),
-      dup: false, done: false, result: "", checked: false,
+      dup: false, update: false, done: false, result: "", checked: false,
     };
   }
 
+  /* Re-scan dedupe (Van, 2026-12-26): same page scanned again later must
+     import only new entries. Exact match (date + normalized name + time +
+     party, tables same or not written) = already imported. Same date/name/
+     time but party or table changed = possible update: flag, never
+     auto-create a duplicate. Both stay unchecked; staff can still check
+     manually. Pure function, node-tested. */
+  function scanTablesKey(tables) {
+    return (Array.isArray(tables) ? tables : [])
+      .map(function (x) { return String(x).trim().toLowerCase(); })
+      .filter(Boolean).sort().join(",");
+  }
+  function scanClassify(row, existing) {
+    var name = scanNormName(row.name);
+    if (!name || !row.date || !row.time) return "";
+    var verdict = "";
+    (existing || []).forEach(function (ex) {
+      if (verdict === "dup") return;
+      if (ex.date !== row.date || ex.time !== row.time) return;
+      if (scanNormName(ex.name) !== name) return;
+      var exParty = Number(ex.partySize != null ? ex.partySize : ex.party);
+      var partySame = !exParty || exParty === Number(row.party);
+      var rowTables = scanTablesKey(row.tables);
+      var exTables = scanTablesKey(ex.tables);
+      var tablesSame = !rowTables || !exTables || rowTables === exTables;
+      if (partySame && tablesSame) verdict = "dup";
+      else verdict = "update";
+    });
+    return verdict;
+  }
+
   function scanFlagDuplicates() {
-    var seen = {};
-    scanRows.forEach(function (r) {
-      var key = r.date + "|" + r.time + "|" + scanNormName(r.name);
-      if (r.name && seen[key]) r.dup = true;
-      seen[key] = true;
+    /* duplicates within the scan itself */
+    scanRows.forEach(function (r, i) {
+      var verdict = scanClassify(r, scanRows.slice(0, i).map(function (o) {
+        return { date: o.date, time: o.time, name: o.name, party: o.party, tables: o.tables };
+      }));
+      if (verdict === "dup") r.dup = true;
+      else if (verdict === "update") r.update = true;
     });
     var dates = [];
     scanRows.forEach(function (r) { if (r.date && dates.indexOf(r.date) === -1) dates.push(r.date); });
@@ -2182,11 +2244,12 @@
       return fetch("/api/reservations?date=" + encodeURIComponent(date), { credentials: "same-origin" })
         .then(function (res) { return res.ok ? res.json() : null; })
         .then(function (data) {
-          (data && data.reservations || []).forEach(function (ex) {
-            scanRows.forEach(function (r) {
-              if (r.date === ex.date && r.time === ex.time &&
-                  scanNormName(r.name) && scanNormName(r.name) === scanNormName(ex.name)) r.dup = true;
-            });
+          var existing = (data && data.reservations) || [];
+          scanRows.forEach(function (r) {
+            if (r.date !== date) return;
+            var verdict = scanClassify(r, existing);
+            if (verdict === "dup") { r.dup = true; r.update = false; }
+            else if (verdict === "update" && !r.dup) r.update = true;
           });
         }).catch(function () {});
     }));
@@ -2200,6 +2263,7 @@
     var input = document.createElement("input");
     input.type = type || "text";
     if (attrs) Object.keys(attrs).forEach(function (k) { input.setAttribute(k, attrs[k]); });
+    input.disabled = scanBusy || row.done;
     input.value = key === "tables" ? row.tables.join(", ") : (row[key] == null ? "" : row[key]);
     input.addEventListener("input", function () {
       if (key === "tables") {
@@ -2226,7 +2290,7 @@
       var box = document.createElement("input");
       box.type = "checkbox";
       box.checked = row.checked;
-      box.disabled = row.done;
+      box.disabled = row.done || scanBusy;
       box.addEventListener("change", function () { row.checked = box.checked; syncScan(); });
       var title = document.createElement("strong");
       title.textContent = row.name || t("(nom illisible)", "(unreadable name)");
@@ -2241,8 +2305,14 @@
       if (row.dup) {
         var dup = document.createElement("span");
         dup.className = "scan-badge is-dup";
-        dup.textContent = t("Déjà dans le système ?", "Already in system?");
+        dup.textContent = t("Déjà importée", "Already imported");
         head.appendChild(dup);
+      }
+      if (row.update && !row.dup) {
+        var upd = document.createElement("span");
+        upd.className = "scan-badge is-low";
+        upd.textContent = "⚠ " + t("Changement possible — vérifier (personnes/table)", "Possible change — check (party/table)");
+        head.appendChild(upd);
       }
       card.appendChild(head);
       var grid = document.createElement("div");
@@ -2285,18 +2355,20 @@
   }
 
   function scanUnavailable() {
-    scanStatusEl.textContent = t(
+    setScanStatus(t(
       "Le scan n'est pas encore disponible. Réessayez plus tard ou entrez les réservations manuellement.",
-      "Scanning is not available yet. Try again later or enter reservations manually.");
+      "Scanning is not available yet. Try again later or enter reservations manually."));
   }
 
   function handleScanFile(file) {
     if (!file || scanBusy) return;
     scanBusy = true;
+    scanPhase = "scanning";
     scanRows = [];
     scanPanel.hidden = false;
     scanRowsEl.innerHTML = "";
-    scanStatusEl.textContent = t("Lecture de la photo…", "Reading photo…");
+    document.getElementById("scan-preview").hidden = true;
+    setScanStatus(t("Analyse en cours… lecture de la photo, un instant.", "Scanning… reading the photo, one moment."), true);
     syncScan();
     scanPanel.scrollIntoView({ behavior: "smooth", block: "start" });
     scanDownscale(file).then(function (dataUrl) {
@@ -2320,36 +2392,47 @@
       if (!result) return;
       if (!result.ok) {
         if (result.data && result.data.error === "scan_unavailable") { scanUnavailable(); return; }
-        scanStatusEl.textContent = apiErrorMessage(result.data,
+        setScanStatus(apiErrorMessage(result.data,
           "La photo n'a pas pu être lue. Réessayez avec une photo plus nette.",
-          "The photo could not be read. Try again with a clearer photo.");
+          "The photo could not be read. Try again with a clearer photo."));
         return;
       }
       scanRows = (result.data.rows || []).map(scanNormalizeRow);
       if (!scanRows.length) {
-        scanStatusEl.textContent = t(
+        setScanStatus(t(
           "Aucune réservation trouvée sur la photo. Réessayez de plus près, bien éclairé.",
-          "No reservations found in the photo. Try closer, with good light.");
+          "No reservations found in the photo. Try closer, with good light."));
         return;
       }
       return scanFlagDuplicates().then(function () {
         scanRows.forEach(function (r) {
-          r.checked = r.confidence >= 0.7 && !r.dup && !!r.name && !!r.date && !!r.time;
+          r.checked = r.confidence >= 0.7 && !r.dup && !r.update && !!r.name && !!r.date && !!r.time;
         });
-        scanStatusEl.textContent = t(
-          scanRows.length + " réservation(s) trouvée(s). Vérifiez chaque ligne, puis importez. Rien n'est enregistré automatiquement.",
-          scanRows.length + " reservation(s) found. Check each row, then import. Nothing is saved automatically.");
+        var newCount = scanRows.filter(function (r) { return r.checked; }).length;
+        var dupCount = scanRows.filter(function (r) { return r.dup; }).length;
+        var updCount = scanRows.filter(function (r) { return r.update && !r.dup; }).length;
+        setScanStatus(t(
+          scanRows.length + " réservation(s) trouvée(s) : " + newCount + " nouvelle(s) à importer" +
+            (dupCount ? ", " + dupCount + " déjà importée(s)" : "") +
+            (updCount ? ", " + updCount + " changement(s) possible(s) à vérifier" : "") +
+            ". Rien n'est enregistré automatiquement.",
+          scanRows.length + " reservation(s) found: " + newCount + " new to import" +
+            (dupCount ? ", " + dupCount + " already imported" : "") +
+            (updCount ? ", " + updCount + " possible change(s) to check" : "") +
+            ". Nothing is saved automatically."));
         renderScanRows();
       });
     }).catch(function (err) {
       if (err && err.message !== "auth") {
-        scanStatusEl.textContent = t(
+        setScanStatus(t(
           "La photo n'a pas pu être lue. Réessayez avec une photo plus nette.",
-          "The photo could not be read. Try again with a clearer photo.");
+          "The photo could not be read. Try again with a clearer photo."));
       }
     }).then(function () {
       scanBusy = false;
+      scanPhase = "";
       syncScan();
+      if (scanRows.length) renderScanRows();
     });
   }
 
@@ -2357,12 +2440,22 @@
     var queue = scanRows.filter(function (r) { return r.checked && !r.done; });
     if (!queue.length || scanBusy) return;
     scanBusy = true;
+    scanPhase = "importing";
+    scanProgress = { done: 0, total: queue.length };
+    setScanStatus(t(
+      "Importation en cours… (0/" + queue.length + ")",
+      "Importing… (0/" + queue.length + ")"), true);
     syncScan();
+    renderScanRows();
     var chain = Promise.resolve();
     queue.forEach(function (row) {
       chain = chain.then(function () {
         if (!row.name || !row.date || !row.time) {
           row.result = "✕ " + t("Nom, date et heure requis.", "Name, date and time required.");
+          scanProgress.done += 1;
+          setScanStatus(t(
+            "Importation en cours… (" + scanProgress.done + "/" + scanProgress.total + ")",
+            "Importing… (" + scanProgress.done + "/" + scanProgress.total + ")"), true);
           renderScanRows();
           return;
         }
@@ -2385,19 +2478,29 @@
             row.result = "✕ " + apiErrorMessage(result.data,
               "Échec de l'import.", "Import failed.");
           }
+          scanProgress.done += 1;
+          setScanStatus(t(
+            "Importation en cours… (" + scanProgress.done + "/" + scanProgress.total + ")",
+            "Importing… (" + scanProgress.done + "/" + scanProgress.total + ")"), true);
           renderScanRows();
         }).catch(function () {
           row.result = "✕ " + t("Échec de l'import.", "Import failed.");
+          scanProgress.done += 1;
+          setScanStatus(t(
+            "Importation en cours… (" + scanProgress.done + "/" + scanProgress.total + ")",
+            "Importing… (" + scanProgress.done + "/" + scanProgress.total + ")"), true);
           renderScanRows();
         });
       });
     });
     chain.then(function () {
       scanBusy = false;
+      scanPhase = "";
       var okCount = scanRows.filter(function (r) { return r.done; }).length;
-      scanStatusEl.textContent = t(
+      setScanStatus(t(
         okCount + " réservation(s) importée(s).",
-        okCount + " reservation(s) imported.");
+        okCount + " reservation(s) imported."));
+      renderScanRows();
       dataEpoch += 1;
       load({ forceRender: true });
       syncScan();
@@ -2412,6 +2515,7 @@
     e.target.value = "";
   });
   document.getElementById("scan-cancel").addEventListener("click", function () {
+    if (scanBusy) return;
     scanPanel.hidden = true;
     scanRows = [];
     scanRowsEl.innerHTML = "";
