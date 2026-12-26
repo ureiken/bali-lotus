@@ -781,6 +781,92 @@
     }
   }
 
+
+  // Arrived: one tap, arrived or not (Van, 2026-12-26). No no-show state.
+  // Backend contract: GET includes arrived (bool) and/or arrived_at
+  // (null/timestamp); PATCH {arrived:true/false} touches nothing else.
+  var arrivedInFlight = {};
+  function rowArrived(row) {
+    if (!row) return false;
+    if (row.arrived === true || row.arrived === 1 || row.arrived === "true") return true;
+    var at = row.arrived_at != null ? row.arrived_at : row.arrivedAt;
+    return !!(at && at !== "null");
+  }
+  function setRowArrived(id, arrived, savedRow) {
+    latestRows = latestRows.map(function (item) {
+      if (item.id !== id) return item;
+      var next = Object.assign({}, item, { arrived: arrived });
+      if (savedRow && typeof savedRow === "object") {
+        if ("arrived_at" in savedRow) next.arrived_at = savedRow.arrived_at;
+        if ("arrivedAt" in savedRow) next.arrivedAt = savedRow.arrivedAt;
+      } else if (!arrived) { next.arrived_at = null; next.arrivedAt = null; }
+      return next;
+    });
+    renderedFingerprint = rowsFingerprint(latestRows);
+  }
+  function toggleArrived(row) {
+    if (arrivedInFlight[row.id]) return;
+    var next = !rowArrived(row);
+    arrivedInFlight[row.id] = true;
+    dataEpoch += 1;
+    setRowArrived(row.id, next, null);
+    renderCurrent();
+    fetch("/api/reservations/" + encodeURIComponent(row.id), {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ arrived: next }),
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) { return { ok: res.ok, data: data }; });
+    }).then(function (result) {
+      delete arrivedInFlight[row.id];
+      var savedRow = result.data && (result.data.reservation || result.data);
+      var kept = result.ok && savedRow && typeof savedRow === "object"
+        && ("arrived" in savedRow || "arrived_at" in savedRow || "arrivedAt" in savedRow)
+        && rowArrived(savedRow) === next;
+      if (!kept) {
+        // Backend ignored/refused it: revert, don't pretend (same as tables).
+        setRowArrived(row.id, !next, null);
+        showBanner(result.ok
+          ? t("Le serveur n'a pas conservé l'arrivée (fonction pas encore activée côté serveur).", "The server did not keep the arrival mark (backend not enabled yet).")
+          : t("L'arrivée n'a pas pu être enregistrée.", "The arrival mark could not be saved."));
+        renderCurrent();
+        load({ forceRender: true });
+        return;
+      }
+      setRowArrived(row.id, next, savedRow);
+      showBanner(next
+        ? t("Arrivé ✓ — ", "Arrived ✓ — ") + (row.name || "")
+        : t("Arrivée annulée — ", "Arrival mark removed — ") + (row.name || ""));
+      renderCurrent();
+      load({ forceRender: true });
+    }).catch(function () {
+      delete arrivedInFlight[row.id];
+      setRowArrived(row.id, !next, null);
+      showBanner(t("L'arrivée n'a pas pu être enregistrée.", "The arrival mark could not be saved."));
+      renderCurrent();
+    });
+  }
+  function arrivedCheckButton(row) {
+    var arrived = rowArrived(row);
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "arrived-check" + (arrived ? " is-on" : "");
+    btn.textContent = "✓";
+    btn.setAttribute("aria-pressed", arrived ? "true" : "false");
+    var label = arrived
+      ? t("Arrivé — touchez pour annuler", "Arrived — tap to undo")
+      : t("Marquer comme arrivé", "Mark as arrived");
+    btn.title = label;
+    btn.setAttribute("aria-label", label + (row.name ? " · " + row.name : ""));
+    btn.addEventListener("click", function (event) {
+      event.stopPropagation();
+      toggleArrived(row);
+    });
+    btn.addEventListener("keydown", function (event) { event.stopPropagation(); });
+    return btn;
+  }
+
   function sourceIcon(row) {
     var src = String(row.source == null ? "" : row.source).toLowerCase();
     var manual = src === "manual";
@@ -810,7 +896,7 @@
     var table = document.createElement("table");
     table.className = "res-table";
     var colgroup = document.createElement("colgroup");
-    ["22%","46%","14%","18%"].forEach(function (w) {
+    ["12%","20%","38%","12%","18%"].forEach(function (w) {
       var col = document.createElement("col");
       col.style.width = w;
       colgroup.appendChild(col);
@@ -818,10 +904,11 @@
     table.appendChild(colgroup);
     var thead = document.createElement("thead");
     var headRow = document.createElement("tr");
-    [t("Heure", "Time"), t("Nom", "Name"), t("Pers.", "Guests"), t("Tables", "Tables")].forEach(function (label) {
+    [t("✓", "✓"), t("Heure", "Time"), t("Nom", "Name"), t("Pers.", "Guests"), t("Tables", "Tables")].forEach(function (label, i) {
       var th = document.createElement("th");
       th.scope = "col";
       th.textContent = label;
+      if (i === 0) { th.className = "res-arrived-head"; th.title = t("Arrivé", "Arrived"); th.setAttribute("aria-label", t("Arrivé", "Arrived")); }
       headRow.appendChild(th);
     });
     thead.appendChild(headRow);
@@ -829,11 +916,11 @@
     var tbody = document.createElement("tbody");
     sorted.forEach(function (row) {
       var tr = document.createElement("tr");
-      tr.className = "res-row " + statusClass(row.status) + (highlightIds[row.id] ? " is-new" : "");
+      tr.className = "res-row " + statusClass(row.status) + (rowArrived(row) ? " is-arrived" : "") + (highlightIds[row.id] ? " is-new" : "");
       tr.setAttribute("data-id", row.id);
       tr.setAttribute("tabindex", "0");
       tr.setAttribute("role", "button");
-      tr.setAttribute("aria-label", (row.name || "") + " · " + formatTime(row.time) + " · " + statusLabel(row.status));
+      tr.setAttribute("aria-label", (row.name || "") + " · " + formatTime(row.time) + " · " + statusLabel(row.status) + (rowArrived(row) ? " · " + t("Arrivé", "Arrived") : ""));
       function cell(className, text) {
         var td = document.createElement("td");
         td.className = className;
@@ -841,6 +928,8 @@
         tr.appendChild(td);
         return td;
       }
+      var arrivedCell = cell("res-arrived", "");
+      arrivedCell.appendChild(arrivedCheckButton(row));
       var timeCell = cell("res-time", "");
       var dot = document.createElement("span");
       dot.className = "status-dot " + statusClass(row.status);
@@ -900,7 +989,7 @@
     empty.textContent = t("Aucune réservation pour ce filtre.", "No reservations for this filter.");
     sortReservations(rows).forEach(function (row) {
       var card = document.createElement("article");
-      card.className = "admin-card " + statusClass(row.status) + (highlightIds[row.id] ? " is-new" : "");
+      card.className = "admin-card " + statusClass(row.status) + (rowArrived(row) ? " is-arrived" : "") + (highlightIds[row.id] ? " is-new" : "");
       card.setAttribute("data-id", row.id);
       var title = document.createElement("h2");
       title.textContent = row.confirmationCode + " · " + row.name;
@@ -950,6 +1039,13 @@
         actions.appendChild(a);
       }
 
+      var arrivedBtn = document.createElement("button");
+      arrivedBtn.type = "button";
+      arrivedBtn.className = "btn btn-arrived" + (rowArrived(row) ? " is-on" : "");
+      arrivedBtn.textContent = t("Arrivé ✓", "Arrived ✓");
+      arrivedBtn.setAttribute("aria-pressed", rowArrived(row) ? "true" : "false");
+      arrivedBtn.addEventListener("click", function () { clearPendingDelete(); toggleArrived(row); });
+      actions.appendChild(arrivedBtn);
       addButton(t("Tables", "Tables"), "btn-ghost", function () {
         clearPendingDelete();
         tablePickerId = tablePickerId === row.id ? "" : row.id;
