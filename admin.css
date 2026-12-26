@@ -155,3 +155,7 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 @media (min-width:560px){.res-table{font-size:15px}.res-table th,.res-table td{padding:10px 8px}.admin-view-toggle .btn{flex:0 0 auto}}
 .admin-actions .danger.is-confirming{background:var(--pink);border-color:var(--pink);color:#fff}
 .admin-actions .btn:disabled{opacity:.6;cursor:default}
+.admin-push{display:grid;gap:8px;margin:0 0 18px}
+.admin-push-btn{width:100%;min-height:48px}
+.admin-push-btn[disabled]{opacity:.65;cursor:default}
+.admin-push-hint{margin:0;color:var(--muted);font-size:14px;line-height:1.4}

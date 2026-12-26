@@ -7,8 +7,13 @@
 <title>Réservations — Bali Lotus</title>
 <link rel="icon" href="/assets/lotus.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0c0a09">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Réservations">
 <link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/admin.css?v=20261226-tableau-fit">
+<link rel="stylesheet" href="/admin.css?v=20261226-web-push">
 </head>
 <body class="admin-body">
 <header class="site-header scrolled">
@@ -36,6 +41,10 @@
   </form>
 
   <section id="staff-panel" hidden>
+    <div class="admin-push" id="admin-push" hidden>
+      <button type="button" class="btn btn-ghost admin-push-btn" id="push-btn"></button>
+      <p class="admin-push-hint" id="push-hint" hidden></p>
+    </div>
     <button type="button" class="btn btn-primary admin-add" id="add-reservation"><span data-l="fr">+ Ajouter une réservation</span><span data-l="en">+ Add reservation</span></button>
     <form id="manual-form" class="manual-form" hidden>
       <h2><span data-l="fr">Nouvelle réservation</span><span data-l="en">New reservation</span></h2>
@@ -120,6 +129,6 @@
     <div id="admin-list" class="admin-list"></div>
   </section>
 </main>
-<script src="/admin.js?v=20261226-tableau-fit"></script>
+<script src="/admin.js?v=20261226-web-push"></script>
 </body>
 </html>

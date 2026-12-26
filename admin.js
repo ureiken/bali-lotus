@@ -1665,6 +1665,107 @@
     });
   });
 
+  /* ---- Web Push notifications (PWA) ---- */
+  var pushBox = document.getElementById("admin-push");
+  var pushBtn = document.getElementById("push-btn");
+  var pushHint = document.getElementById("push-hint");
+  var pushSupported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+  function setPushState(state) {
+    if (!pushBox) return;
+    pushBox.hidden = false;
+    pushHint.hidden = true;
+    pushBtn.disabled = false;
+    if (state === "on") {
+      pushBtn.textContent = t("🔔 Notifications activées", "🔔 Notifications on");
+      pushBtn.disabled = true;
+    } else if (state === "denied") {
+      pushBtn.textContent = t("🔕 Notifications refusées", "🔕 Notifications blocked");
+      pushBtn.disabled = true;
+      pushHint.hidden = false;
+      pushHint.textContent = t(
+        "Autorisez les notifications dans les réglages du téléphone pour les recevoir.",
+        "Allow notifications in your phone settings to receive them.");
+    } else if (state === "unsupported") {
+      pushBtn.textContent = t("🔔 Activer les notifications", "🔔 Enable notifications");
+      pushBtn.disabled = true;
+      pushHint.hidden = false;
+      pushHint.textContent = t(
+        "Sur iPhone : ajoutez cette page à l'écran d'accueil (iOS 16.4 ou plus), puis ouvrez-la depuis l'icône.",
+        "On iPhone: add this page to your Home Screen (iOS 16.4+), then open it from the icon.");
+    } else if (state === "unavailable") {
+      pushBtn.textContent = t("🔔 Notifications bientôt disponibles", "🔔 Notifications coming soon");
+      pushBtn.disabled = true;
+    } else if (state === "busy") {
+      pushBtn.textContent = t("Activation…", "Enabling…");
+      pushBtn.disabled = true;
+    } else {
+      pushBtn.textContent = t("🔔 Activer les notifications", "🔔 Enable notifications");
+    }
+  }
+
+  function urlBase64ToUint8Array(base64String) {
+    var padding = "=".repeat((4 - base64String.length % 4) % 4);
+    var base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    var raw = window.atob(base64);
+    var output = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) output[i] = raw.charCodeAt(i);
+    return output;
+  }
+
+  function refreshPushState() {
+    if (!pushSupported) { setPushState("unsupported"); return; }
+    if (Notification.permission === "denied") { setPushState("denied"); return; }
+    navigator.serviceWorker.ready.then(function (reg) {
+      return reg.pushManager.getSubscription();
+    }).then(function (sub) {
+      setPushState(sub && Notification.permission === "granted" ? "on" : "off");
+    }).catch(function () { setPushState("off"); });
+  }
+
+  if (pushBtn) {
+    pushBtn.addEventListener("click", function () {
+      if (!pushSupported) { setPushState("unsupported"); return; }
+      setPushState("busy");
+      Notification.requestPermission().then(function (permission) {
+        if (permission !== "granted") {
+          setPushState(permission === "denied" ? "denied" : "off");
+          return null;
+        }
+        return fetch("/api/push/vapid-public-key", { credentials: "same-origin" })
+          .then(function (res) { if (!res.ok) throw new Error("no-key"); return res.json(); })
+          .then(function (data) {
+            var key = data && (data.publicKey || data.vapidPublicKey);
+            if (!key) throw new Error("no-key");
+            return navigator.serviceWorker.ready.then(function (reg) {
+              return reg.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(key)
+              });
+            });
+          })
+          .then(function (subscription) {
+            return fetch("/api/push/subscribe", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ subscription: subscription.toJSON() })
+            }).then(function (res) { if (!res.ok) throw new Error("subscribe-failed"); });
+          })
+          .then(function () { setPushState("on"); })
+          .catch(function () { setPushState("unavailable"); });
+      }).catch(function () { setPushState("off"); });
+    });
+  }
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" })
+      .then(refreshPushState)
+      .catch(function () { if (pushBox) pushBox.hidden = true; });
+  } else if (pushBox) {
+    setPushState("unsupported");
+  }
+
   fetch("/api/staff/session", { credentials: "same-origin" })
     .then(function (res) { return res.json(); })
     .then(function (data) { if (data.authenticated) showPanel(); else showLogin(); });
