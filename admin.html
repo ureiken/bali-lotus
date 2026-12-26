@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Réservations">
 <link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/admin.css?v=20261226-scan-in-form">
+<link rel="stylesheet" href="/admin.css?v=20261226-scan-reservation">
 </head>
 <body class="admin-body">
 <header class="site-header scrolled">
@@ -63,7 +63,7 @@
     <form id="manual-form" class="manual-form" hidden>
       <h2><span data-l="fr">Nouvelle réservation</span><span data-l="en">New reservation</span></h2>
       <button type="button" class="btn btn-ghost admin-dictate" id="voice-dictate" aria-pressed="false">🎙️ <span data-l="fr">Dicter la réservation</span><span data-l="en">Dictate reservation</span></button>
-      <button type="button" class="btn btn-ghost admin-scan-btn" id="scan-book">📷 <span data-l="fr">Scanner le cahier</span><span data-l="en">Scan book</span></button>
+      <button type="button" class="btn btn-ghost admin-scan-btn" id="scan-book">📷 <span data-l="fr">Scanner réservation</span><span data-l="en">Scan reservation</span></button>
       <input type="file" id="scan-file" accept="image/*" capture="environment" hidden>
       <p class="voice-hint" id="voice-hint" hidden></p>
       <div class="voice-panel" id="voice-panel" hidden>
@@ -153,6 +153,6 @@
     </div>
   </section>
 </main>
-<script src="/admin.js?v=20261226-scan-in-form"></script>
+<script src="/admin.js?v=20261226-scan-reservation"></script>
 </body>
 </html>
