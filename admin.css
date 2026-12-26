@@ -177,8 +177,6 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 .admin-actions .btn-arrived.is-on:hover,.admin-actions .btn-arrived.is-on:focus-visible{background:#aed47e;border-color:#aed47e;color:#10200c}
 @media (max-width:430px){.arrived-check{width:34px;height:34px;min-width:34px}}
 
-.admin-add-row{display:flex;gap:8px;margin:0 0 18px}
-.admin-add-row .admin-add{flex:1 1 auto;margin:0;min-width:0}
 .admin-dictate{width:100%;min-height:52px;padding:0 16px;font-size:15px}
 .admin-dictate.is-listening{background:#b91c1c;color:#fff;border-color:#b91c1c;animation:voice-pulse 1.2s ease-in-out infinite}
 .admin-dictate:disabled{opacity:.45;cursor:not-allowed}
@@ -190,7 +188,7 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 .voice-transcript{margin:0;padding:10px 12px;border:1px dashed var(--line-strong);border-radius:12px;color:var(--muted);font-size:14px}
 .voice-filled{outline:2px solid #9cc36b!important;outline-offset:2px}
 
-.admin-scan-btn{flex:0 1 auto;min-height:48px;white-space:nowrap}
+.admin-scan-btn{width:100%;min-height:52px;padding:0 16px;font-size:15px}
 .scan-panel{display:grid;gap:12px;margin:0 0 24px;padding:16px;border:1px solid var(--line);border-radius:18px;background:var(--bg-2)}
 .scan-panel h2{margin:0;font-family:var(--serif);font-size:28px;font-weight:500}
 .scan-preview{max-width:100%;max-height:320px;border-radius:12px;object-fit:contain}

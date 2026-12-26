@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Réservations">
 <link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/admin.css?v=20261226-scan-book">
+<link rel="stylesheet" href="/admin.css?v=20261226-scan-in-form">
 </head>
 <body class="admin-body">
 <header class="site-header scrolled">
@@ -49,11 +49,7 @@
       </div>
       <p class="admin-push-hint" id="push-hint" hidden></p>
     </div>
-    <div class="admin-add-row">
-      <button type="button" class="btn btn-primary admin-add" id="add-reservation"><span data-l="fr">+ Ajouter une réservation</span><span data-l="en">+ Add reservation</span></button>
-      <button type="button" class="btn btn-ghost admin-scan-btn" id="scan-book">📷 <span data-l="fr">Scanner le cahier</span><span data-l="en">Scan book</span></button>
-      <input type="file" id="scan-file" accept="image/*" capture="environment" hidden>
-    </div>
+    <button type="button" class="btn btn-primary admin-add" id="add-reservation"><span data-l="fr">+ Ajouter une réservation</span><span data-l="en">+ Add reservation</span></button>
     <section id="scan-panel" class="scan-panel" hidden>
       <h2><span data-l="fr">Réservations scannées</span><span data-l="en">Scanned reservations</span></h2>
       <img id="scan-preview" class="scan-preview" alt="" hidden>
@@ -67,6 +63,8 @@
     <form id="manual-form" class="manual-form" hidden>
       <h2><span data-l="fr">Nouvelle réservation</span><span data-l="en">New reservation</span></h2>
       <button type="button" class="btn btn-ghost admin-dictate" id="voice-dictate" aria-pressed="false">🎙️ <span data-l="fr">Dicter la réservation</span><span data-l="en">Dictate reservation</span></button>
+      <button type="button" class="btn btn-ghost admin-scan-btn" id="scan-book">📷 <span data-l="fr">Scanner le cahier</span><span data-l="en">Scan book</span></button>
+      <input type="file" id="scan-file" accept="image/*" capture="environment" hidden>
       <p class="voice-hint" id="voice-hint" hidden></p>
       <div class="voice-panel" id="voice-panel" hidden>
         <p class="voice-status" id="voice-status" role="status"></p>
@@ -155,6 +153,6 @@
     </div>
   </section>
 </main>
-<script src="/admin.js?v=20261226-scan-book"></script>
+<script src="/admin.js?v=20261226-scan-in-form"></script>
 </body>
 </html>
