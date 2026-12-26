@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Réservations">
 <link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/admin.css?v=20261226-scan-progress-fix">
+<link rel="stylesheet" href="/admin.css?v=20261226-audit-history">
 </head>
 <body class="admin-body">
 <header class="site-header scrolled">
@@ -148,11 +148,24 @@
     </div>
     <div id="admin-tableview" class="admin-tableview" hidden></div>
     <div id="admin-list" class="admin-list"></div>
+    <button type="button" class="btn btn-ghost admin-history-btn" id="history-toggle" aria-expanded="false">🕘 <span data-l="fr">Historique</span><span data-l="en">History</span></button>
+    <section id="history-panel" class="history-panel" hidden>
+      <h2><span data-l="fr">Historique des réservations</span><span data-l="en">Reservation history</span></h2>
+      <label><span data-l="fr">Recherche (nom ou téléphone)</span><span data-l="en">Search (name or phone)</span><input id="history-q" type="search" autocomplete="off"></label>
+      <div class="history-dates">
+        <label><span data-l="fr">Du</span><span data-l="en">From</span><input id="history-from" type="date"></label>
+        <label><span data-l="fr">Au</span><span data-l="en">To</span><input id="history-to" type="date"></label>
+      </div>
+      <button type="button" class="btn btn-primary" id="history-search"><span data-l="fr">Chercher</span><span data-l="en">Search</span></button>
+      <p id="history-status" class="scan-status" role="status"></p>
+      <div id="history-results" class="history-results"></div>
+      <div id="history-audit" class="history-audit" hidden></div>
+    </section>
     <div class="admin-close-row">
       <button type="button" class="btn btn-ghost admin-close-bottom" id="logout-btn"><span data-l="fr">Fermer</span><span data-l="en">Sign out</span></button>
     </div>
   </section>
 </main>
-<script src="/admin.js?v=20261226-scan-progress-fix"></script>
+<script src="/admin.js?v=20261226-audit-history"></script>
 </body>
 </html>

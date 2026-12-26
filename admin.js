@@ -41,6 +41,7 @@
     if (typeof syncPushState === "function") syncPushState();
     if (typeof syncVoice === "function") syncVoice();
     if (typeof syncScan === "function") syncScan();
+    if (typeof syncHistory === "function") syncHistory();
     if (typeof renderScanRows === "function" && scanRows && scanRows.length) renderScanRows();
     if (!panel.hidden) load({ forceRender: true });
   }
@@ -1428,6 +1429,7 @@
         addLink(t("Appeler", "Call"), "tel:" + phoneDigits(row.phone));
       }
       actions.appendChild(addDeleteButton(row));
+      addButton(t("Historique", "History"), "btn-ghost", function () { clearPendingDelete(); openHistoryAudit(row); });
 
       card.appendChild(title);
       card.appendChild(meta);
@@ -2660,6 +2662,207 @@
   } else if (pushBox) {
     setPushState("unsupported");
   }
+
+
+  /* Historique / audit trail (Van 2026-12-26). Backend: Grok
+     GET /api/reservations/history, GET /api/reservations/:id/audit,
+     POST /api/reservations/:id/restore (soft-delete). Graceful until live.
+     Init-order: all state declared here at end; syncHistory guards. */
+  var historyRows = null;
+  var historyAuditRow = null;
+  var historyAuditEntries = null;
+  function historyEl(id) { return document.getElementById(id); }
+  function syncHistory() {
+    if (!historyRows && !historyAuditRow) return;
+    renderHistoryRows();
+    if (historyAuditRow) renderHistoryAudit();
+  }
+  function historyUnavailable() {
+    var st = historyEl("history-status");
+    if (st) st.textContent = t("Historique bientôt disponible.", "History coming soon.");
+  }
+  function openHistoryPanel() {
+    var panelEl = historyEl("history-panel");
+    if (!panelEl) return;
+    panelEl.hidden = false;
+    var toggle = historyEl("history-toggle");
+    if (toggle) toggle.setAttribute("aria-expanded", "true");
+    var from = historyEl("history-from"), to = historyEl("history-to");
+    if (from && !from.value) from.value = addDays(torontoToday(), -30);
+    if (to && !to.value) to.value = torontoToday();
+    panelEl.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function loadHistory() {
+    var st = historyEl("history-status");
+    if (st) st.textContent = t("Recherche en cours…", "Searching…");
+    var params = new URLSearchParams();
+    var q = historyEl("history-q"), from = historyEl("history-from"), to = historyEl("history-to");
+    if (q && q.value.trim()) params.set("q", q.value.trim());
+    if (from && from.value) params.set("from", from.value);
+    if (to && to.value) params.set("to", to.value);
+    params.set("include_deleted", "1");
+    params.set("limit", "200");
+    fetch("/api/reservations/history?" + params.toString(), { credentials: "same-origin" })
+      .then(function (res) {
+        if (res.status === 401) { showLogin(); return null; }
+        if (res.status === 404 || res.status === 501 || res.status === 503) { historyUnavailable(); return null; }
+        return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+      })
+      .then(function (result) {
+        if (!result) return;
+        if (!result.ok) { historyUnavailable(); return; }
+        historyRows = result.data.reservations || result.data.rows || [];
+        if (st) st.textContent = historyRows.length + " " + t("réservation(s)", "reservation(s)");
+        renderHistoryRows();
+      })
+      .catch(function () { historyUnavailable(); });
+  }
+  function renderHistoryRows() {
+    var box = historyEl("history-results");
+    if (!box || !historyRows) return;
+    box.innerHTML = "";
+    if (!historyRows.length) {
+      var p = document.createElement("p");
+      p.className = "history-meta";
+      p.textContent = t("Aucune réservation trouvée.", "No reservations found.");
+      box.appendChild(p);
+      return;
+    }
+    historyRows.forEach(function (row) {
+      var deleted = !!(row.deleted_at || row.deletedAt);
+      var el = document.createElement("div");
+      el.className = "history-row" + (deleted ? " is-deleted" : "");
+      el.setAttribute("role", "button");
+      el.setAttribute("tabindex", "0");
+      var title = document.createElement("strong");
+      title.textContent = (row.confirmationCode ? row.confirmationCode + " · " : "") + (row.name || "");
+      var meta = document.createElement("span");
+      meta.className = "history-meta";
+      meta.textContent = [row.date, row.time ? formatTime(row.time) : "", row.partySize ? row.partySize + " " + t("pers.", "guests") : "",
+        row.phone ? formatPhone(row.phone) : "", statusLabel(row.status),
+        rowTables(row).length ? t("Tables ", "Tables ") + rowTables(row).join(", ") : ""].filter(Boolean).join(" · ");
+      el.appendChild(title);
+      el.appendChild(meta);
+      if (deleted) {
+        var badge = document.createElement("span");
+        badge.className = "history-badge";
+        badge.textContent = t("Supprimée", "Deleted");
+        el.appendChild(badge);
+        var restore = document.createElement("button");
+        restore.type = "button";
+        restore.className = "btn btn-primary history-restore";
+        restore.textContent = t("Restaurer", "Restore");
+        restore.addEventListener("click", function (event) {
+          event.stopPropagation();
+          restore.disabled = true;
+          restore.textContent = t("Restauration…", "Restoring…");
+          fetch("/api/reservations/" + encodeURIComponent(row.id) + "/restore", { method: "POST", credentials: "same-origin" })
+            .then(function (res) { if (!res.ok) throw new Error("restore"); })
+            .then(function () { showBanner(t("Réservation restaurée.", "Reservation restored.")); loadHistory(); load({ forceRender: true }); })
+            .catch(function () { restore.disabled = false; restore.textContent = t("Restaurer", "Restore"); historyUnavailable(); });
+        });
+        el.appendChild(restore);
+      }
+      el.addEventListener("click", function () { openHistoryAudit(row); });
+      el.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openHistoryAudit(row); }
+      });
+      box.appendChild(el);
+    });
+  }
+  function auditActionLabel(action) {
+    var labels = {
+      create: t("Créée", "Created"), update: t("Modifiée", "Updated"),
+      status: t("Statut changé", "Status changed"), tables: t("Tables changées", "Tables changed"),
+      arrived: t("Arrivée marquée", "Arrived marked"), delete: t("Supprimée", "Deleted"),
+      restore: t("Restaurée", "Restored"), scan_import: t("Importée par scan", "Imported by scan")
+    };
+    return labels[action] || action || "";
+  }
+  function openHistoryAudit(row) {
+    openHistoryPanel();
+    historyAuditRow = row;
+    historyAuditEntries = null;
+    renderHistoryAudit();
+    fetch("/api/reservations/" + encodeURIComponent(row.id) + "/audit", { credentials: "same-origin" })
+      .then(function (res) {
+        if (res.status === 404 || res.status === 501 || res.status === 503) return null;
+        return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+      })
+      .then(function (result) {
+        if (!result || !result.ok) { historyAuditEntries = []; renderHistoryAudit(true); return; }
+        historyAuditEntries = result.data.entries || result.data.audit || [];
+        renderHistoryAudit();
+      })
+      .catch(function () { historyAuditEntries = []; renderHistoryAudit(true); });
+  }
+  function renderHistoryAudit(unavailable) {
+    var box = historyEl("history-audit");
+    if (!box || !historyAuditRow) return;
+    box.hidden = false;
+    box.innerHTML = "";
+    var h = document.createElement("h3");
+    h.textContent = t("Historique — ", "History — ") + (historyAuditRow.name || "");
+    box.appendChild(h);
+    if (historyAuditEntries === null) {
+      var loading = document.createElement("p");
+      loading.className = "history-meta";
+      loading.textContent = t("Chargement…", "Loading…");
+      box.appendChild(loading);
+      return;
+    }
+    if (unavailable || !historyAuditEntries.length) {
+      var none = document.createElement("p");
+      none.className = "history-meta";
+      none.textContent = unavailable
+        ? t("Journal bientôt disponible.", "Audit log coming soon.")
+        : t("Aucune entrée au journal.", "No audit entries.");
+      box.appendChild(none);
+      return;
+    }
+    historyAuditEntries.forEach(function (entry) {
+      var el = document.createElement("div");
+      el.className = "audit-entry";
+      var title = document.createElement("strong");
+      title.textContent = auditActionLabel(entry.action);
+      var meta = document.createElement("span");
+      meta.className = "history-meta";
+      var when = entry.created_at || entry.createdAt || "";
+      var whenLabel = when ? new Intl.DateTimeFormat(lang() === "fr" ? "fr-CA" : "en-CA",
+        { timeZone: "America/Toronto", dateStyle: "medium", timeStyle: "short" }).format(new Date(when)) : "";
+      meta.textContent = [whenLabel, entry.actor || "", entry.source || ""].filter(Boolean).join(" · ");
+      el.appendChild(title);
+      el.appendChild(meta);
+      var snap = entry.snapshot;
+      if (snap && typeof snap === "object") {
+        var detail = document.createElement("span");
+        detail.className = "history-meta";
+        detail.textContent = [snap.date, snap.time ? formatTime(snap.time) : "",
+          snap.partySize ? snap.partySize + " " + t("pers.", "guests") : "",
+          snap.status ? statusLabel(snap.status) : "",
+          rowTables(snap).length ? t("Tables ", "Tables ") + rowTables(snap).join(", ") : ""].filter(Boolean).join(" · ");
+        if (detail.textContent) el.appendChild(detail);
+      }
+      box.appendChild(el);
+    });
+  }
+  var historyToggle = historyEl("history-toggle");
+  if (historyToggle) historyToggle.addEventListener("click", function () {
+    var panelEl = historyEl("history-panel");
+    if (panelEl && !panelEl.hidden) {
+      panelEl.hidden = true;
+      historyToggle.setAttribute("aria-expanded", "false");
+      return;
+    }
+    openHistoryPanel();
+    loadHistory();
+  });
+  var historySearch = historyEl("history-search");
+  if (historySearch) historySearch.addEventListener("click", loadHistory);
+  var historyQ = historyEl("history-q");
+  if (historyQ) historyQ.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") { event.preventDefault(); loadHistory(); }
+  });
 
   fetch("/api/staff/session", { credentials: "same-origin" })
     .then(function (res) { return res.json(); })

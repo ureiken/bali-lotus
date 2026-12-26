@@ -210,3 +210,21 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 .scan-field{display:grid;gap:4px;color:var(--muted);font-size:13px}
 .scan-field input{min-height:44px;border-radius:10px;border:1px solid var(--line-strong);background:var(--bg);color:var(--ink);padding:8px 10px;font:inherit;min-width:0}
 .scan-result{margin:0;font-weight:600}
+
+.admin-history-btn{width:100%;min-height:48px;margin-top:24px}
+.history-panel{display:grid;gap:12px;margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:18px;background:var(--bg-2)}
+.history-panel h2{margin:0;font-family:var(--serif);font-size:28px;font-weight:500}
+.history-panel label{display:grid;gap:6px;color:var(--muted)}
+.history-panel input{min-height:48px;border-radius:12px;border:1px solid var(--line-strong);background:var(--bg);color:var(--ink);padding:10px 14px;font:inherit;min-width:0}
+.history-dates{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.history-results{display:grid;gap:10px}
+.history-row{border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:6px;cursor:pointer;text-align:left;background:transparent;color:var(--ink);font:inherit;width:100%}
+.history-row.is-deleted{opacity:.75;border-color:rgba(224,107,107,.6)}
+.history-row strong{font-size:17px}
+.history-meta{color:var(--muted);font-size:14px}
+.history-badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(224,107,107,.18);color:#f0a0a0;width:fit-content}
+.history-restore{min-height:44px}
+.history-audit{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:10px}
+.history-audit h3{margin:0;font-family:var(--serif);font-size:22px}
+.audit-entry{border-left:3px solid var(--pink);padding:4px 0 4px 12px;display:grid;gap:2px}
+.audit-entry .history-meta{font-size:13px}
