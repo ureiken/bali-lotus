@@ -26,6 +26,28 @@
   function lang() { return document.documentElement.lang === "en" ? "en" : "fr"; }
   function t(fr, en) { return lang() === "en" ? en : fr; }
 
+  // GA4 funnel events via consent.js: no-op unless consent accepted + GA loaded.
+  // Params are non-personal only (party size / date / time) — never name/phone/email.
+  var startTracked = false;
+  function track(name, params) {
+    if (window.BLConsent && typeof window.BLConsent.track === "function") {
+      window.BLConsent.track(name, params || {});
+    }
+  }
+  function funnelParams(extra) {
+    var p = {};
+    if (typeof state.party === "number") p.party_size = state.party;
+    if (state.date) p.reservation_date = state.date;
+    if (state.time) p.reservation_time = state.time;
+    if (extra) for (var k in extra) p[k] = extra[k];
+    return p;
+  }
+  function trackStart() {
+    if (startTracked) return;
+    startTracked = true;
+    track("reservation_start", funnelParams());
+  }
+
   function nationalDigits(phone) {
     var value = String(phone || "").replace(/\D/g, "");
     if (value.length === 11 && value.charAt(0) === "1") value = value.slice(1);
@@ -643,6 +665,7 @@
   }
 
   function resetForm() {
+    startTracked = false;
     state.party = null;
     state.time = "";
     state.reservation = null;
@@ -670,7 +693,10 @@
 
   els.party.addEventListener("click", function (e) {
     var btn = e.target.closest("button[data-party]");
-    if (btn) setParty(btn.getAttribute("data-party") === "5+" ? "5+" : Number(btn.getAttribute("data-party")));
+    if (btn) {
+      setParty(btn.getAttribute("data-party") === "5+" ? "5+" : Number(btn.getAttribute("data-party")));
+      trackStart();
+    }
   });
   els.date.addEventListener("change", function () {
     state.date = els.date.value;
@@ -682,9 +708,10 @@
     }
     renderCalendar();
     loadSlots();
+    if (state.date) trackStart();
   });
   els.calendar.addEventListener("click", function (e) {
-    if (e.target.closest(".cal-day:not(:disabled)")) clearFieldError("date");
+    if (e.target.closest(".cal-day:not(:disabled)")) { clearFieldError("date"); trackStart(); }
   });
   document.getElementById("res-name").addEventListener("input", function () { clearFieldError("name"); });
   document.getElementById("res-phone").addEventListener("input", function () {
@@ -701,6 +728,7 @@
     var phone = formatPhoneDisplay(document.getElementById("res-phone").value);
     var token = turnstileToken;
     els.submit.disabled = true;
+    track("reservation_submit", funnelParams());
     fetch("/api/reservations", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -720,6 +748,7 @@
         setBookingLocked(!!state.closed);
         if (!result.ok) {
           var data = result.data || {};
+          track("reservation_error", funnelParams({ error_code: data.error || ("http_" + result.status) }));
           var serverField = data.field;
           if (serverField === "name" || serverField === "phone" || serverField === "verification" || serverField === "date" || serverField === "time") {
             var key = serverField;
@@ -743,11 +772,13 @@
         }
         resetTurnstile();
         state.reservation = result.data.reservation;
+        track("reservation_success", funnelParams());
         renderConfirm(state.reservation);
         requestAnimationFrame(function () { scrollBelowHeader(els.confirm); });
       })
       .catch(function () {
         setBookingLocked(!!state.closed);
+        track("reservation_error", funnelParams({ error_code: "network" }));
         showError(t("La réservation n'a pas pu être enregistrée.", "The reservation could not be saved."));
         resetTurnstile();
       });
