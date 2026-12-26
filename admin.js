@@ -17,7 +17,7 @@
   var list = document.getElementById("admin-list");
   var tableView = document.getElementById("admin-tableview");
   var viewMode = "table";
-  try { viewMode = localStorage.getItem("bl-admin-view") === "cards" ? "cards" : "table"; } catch (e) {}
+  try { viewMode = localStorage.getItem("bl-admin-view-v2") === "cards" ? "cards" : "table"; } catch (e) {}
   var empty = document.getElementById("admin-empty");
   var loginError = document.getElementById("login-error");
 
@@ -765,7 +765,7 @@
   }
   function setViewMode(next) {
     viewMode = next === "table" ? "table" : "cards";
-    try { localStorage.setItem("bl-admin-view", viewMode); } catch (e) {}
+    try { localStorage.setItem("bl-admin-view-v2", viewMode); } catch (e) {}
     syncViewToggle();
     renderCurrent();
   }

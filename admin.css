@@ -170,7 +170,7 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 /* Arrived (one tap, Van 2026-12-26): check circle in Tableau, toggle on card */
 .res-arrived{text-align:center}
 .res-arrived-head{text-align:center}
-.arrived-check{width:36px;height:36px;min-width:36px;border-radius:50%;border:2px solid var(--line-strong);background:transparent;color:transparent;font-size:19px;font-weight:700;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;padding:0}
+.arrived-check{width:36px;height:36px;min-width:36px;border-radius:50%;border:2px solid rgba(216,185,138,.75);background:rgba(255,255,255,.06);color:rgba(245,239,230,.45);font-size:19px;font-weight:700;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;padding:0;appearance:none;-webkit-appearance:none}
 .arrived-check:active{background:rgba(156,198,107,.25)}
 .arrived-check.is-on{background:#9cc36b;border-color:#9cc36b;color:#10200c}
 .arrived-check:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
@@ -178,6 +178,8 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 .res-row.is-arrived .res-time,.res-row.is-arrived .res-name{text-decoration:line-through;text-decoration-thickness:2px}
 .res-row.is-arrived .res-party,.res-row.is-arrived .res-tables{opacity:.65}
 .admin-card.is-arrived h2,.admin-card.is-arrived .admin-meta{text-decoration:line-through;text-decoration-thickness:2px;color:var(--muted)}
-.admin-actions .btn-arrived{border-color:rgba(156,198,107,.6);color:#cfe8b4}
-.admin-actions .btn-arrived.is-on{background:#9cc36b;border-color:#9cc36b;color:#10200c;font-weight:700}
+.admin-actions .btn-arrived{background:transparent;border-color:rgba(156,198,107,.85);color:#d7efba;font-weight:600}
+.admin-actions .btn-arrived:hover,.admin-actions .btn-arrived:focus-visible{background:rgba(156,198,107,.14);border-color:#9cc36b;color:#e6f7d2}
+.admin-actions .btn-arrived.is-on{background:#9cc36b;border-color:#9cc36b;color:#10200c;font-weight:800}
+.admin-actions .btn-arrived.is-on:hover,.admin-actions .btn-arrived.is-on:focus-visible{background:#aed47e;border-color:#aed47e;color:#10200c}
 @media (max-width:430px){.arrived-check{width:34px;height:34px;min-width:34px}}
