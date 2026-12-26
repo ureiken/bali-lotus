@@ -122,7 +122,11 @@
   fade.setAttribute("aria-hidden", "true");
   fade.innerHTML = '<img src="assets/lotus.png" alt="" width="92" height="53">';
   document.body.appendChild(fade);
+  // Own scroll position on Back/Forward so the browser does not restore or animate it.
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
   var transitioning = false;
+  var lastY = window.scrollY;
+  var pendingNav = null;
   function jumpTo(target) {
     var prev = html.style.scrollBehavior;
     html.style.scrollBehavior = "auto";
@@ -133,12 +137,25 @@
     }
     html.style.scrollBehavior = prev;
     onScroll();
+    lastY = window.scrollY;
+  }
+  function finishTransition() {
+    transitioning = false;
+    lastY = window.scrollY;
+    if (!pendingNav) return;
+    var next = pendingNav;
+    pendingNav = null;
+    goTo(next.hash, next.push);
   }
   function goTo(hash, push) {
     var id = hash ? hash.slice(1) : "";
     var target = id ? document.getElementById(id) : null;
     if (id && !target) return false;
-    if (transitioning) return true;
+    if (transitioning) {
+      // Keep the latest tap/Back so a navigation during the fade is not dropped.
+      pendingNav = { hash: hash, push: !!push };
+      return true;
+    }
     var reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (push) { try { history.pushState(null, "", hash || location.pathname + location.search); } catch (e) {} }
     if (reduced) { jumpTo(target); return true; }
@@ -148,7 +165,7 @@
       jumpTo(target);
       requestAnimationFrame(function () {
         fade.classList.remove("on");
-        setTimeout(function () { transitioning = false; }, 300);
+        setTimeout(finishTransition, 300);
       });
     }, 300);
     return true;
@@ -167,6 +184,9 @@
   });
   window.addEventListener("popstate", function () {
     if (location.hash === "#emporter" || location.hash === "#takeout") return;
+    // If the browser already moved the page for this history step, put it back
+    // before the fade starts so Back never shows a scroll.
+    if (Math.round(window.scrollY) !== Math.round(lastY)) window.scrollTo(0, lastY);
     goTo(location.hash || "#accueil", false);
   });
 
@@ -176,6 +196,7 @@
   var ticking = false;
   var clicked = null;
   function onScroll() {
+    if (!transitioning) lastY = window.scrollY;
     header.classList.toggle("scrolled", window.scrollY > 24);
     var cats = document.querySelectorAll(".menu-cat");
     var current = null;
@@ -192,7 +213,10 @@
     
     ticking = false;
   }
-  window.addEventListener("scroll", function () { if (!ticking) { requestAnimationFrame(onScroll); ticking = true; } }, { passive: true });
+  window.addEventListener("scroll", function () {
+    if (!transitioning) lastY = window.scrollY;
+    if (!ticking) { requestAnimationFrame(onScroll); ticking = true; }
+  }, { passive: true });
 
   // Reveal
   if ("IntersectionObserver" in window) {
