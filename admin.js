@@ -200,13 +200,6 @@
     return date.toISOString().slice(0, 10);
   }
 
-  function formatDay(dateStr) {
-    var bits = dateStr.split("-").map(Number);
-    return new Intl.DateTimeFormat(lang() === "fr" ? "fr-CA" : "en-CA", {
-      timeZone: "America/Toronto", weekday: "long", year: "numeric", month: "long", day: "numeric",
-    }).format(new Date(Date.UTC(bits[0], bits[1] - 1, bits[2], 17)));
-  }
-
   function syncDateButtons() {
     var value = document.getElementById("filter-date").value;
     var today = torontoToday();
@@ -243,70 +236,6 @@
     ["confirmed", "pending", "declined"].forEach(function (key) {
       document.getElementById("kpi-" + key + "-guests").textContent = String(totals[key].guests);
       document.getElementById("kpi-" + key + "-count").textContent = String(totals[key].count);
-    });
-
-    var breakdown = document.getElementById("time-breakdown");
-    breakdown.innerHTML = "";
-    var heading = document.createElement("h2");
-    heading.textContent = t("Par heure", "By time");
-    breakdown.appendChild(heading);
-
-    if (!rows.length) {
-      var emptyNote = document.createElement("p");
-      emptyNote.className = "time-empty";
-      emptyNote.textContent = t("Aucune réservation pour ce filtre de date.", "No reservations for this date filter.");
-      breakdown.appendChild(emptyNote);
-      return;
-    }
-
-    var selectedDate = document.getElementById("filter-date").value;
-    var groups = [];
-    var byDate = {};
-    rows.forEach(function (row) {
-      if (!byDate[row.date]) {
-        byDate[row.date] = {};
-        groups.push(row.date);
-      }
-      if (!byDate[row.date][row.time]) {
-        byDate[row.date][row.time] = { confirmed: emptyBucket(), pending: emptyBucket(), declined: emptyBucket() };
-      }
-      addToBucket(byDate[row.date][row.time][statusBucket(row)], row);
-    });
-    groups.sort();
-    if (selectedDate) groups = groups.filter(function (date) { return date === selectedDate; });
-
-    groups.forEach(function (date) {
-      var day = document.createElement("section");
-      day.className = "time-day";
-      if (!selectedDate) {
-        var dayTitle = document.createElement("h3");
-        dayTitle.textContent = formatDay(date);
-        day.appendChild(dayTitle);
-      }
-      Object.keys(byDate[date]).sort().forEach(function (time) {
-        var slot = byDate[date][time];
-        var line = document.createElement("div");
-        line.className = "time-row";
-        var label = document.createElement("p");
-        label.className = "time-slot";
-        label.textContent = formatTime(time);
-        var stats = document.createElement("p");
-        stats.className = "time-stats";
-        [
-          [t("Confirmées", "Confirmed"), slot.confirmed],
-          [t("En attente", "Pending"), slot.pending],
-          [t("Refusées", "Declined"), slot.declined],
-        ].forEach(function (pair) {
-          if (pair[1].count === 0 && pair[0] !== t("Confirmées", "Confirmed") && pair[0] !== t("En attente", "Pending")) return;
-          var item = document.createElement("span");
-          item.textContent = pair[0] + " · " + pair[1].guests + " " + t("pers.", "guests") + " · " + pair[1].count;
-          stats.appendChild(item);
-        });
-        line.appendChild(label);
-        line.appendChild(stats);
-        day.appendChild(line);
-      });
-      breakdown.appendChild(day);
     });
   }
 
