@@ -6,6 +6,7 @@
 
   var state = { party: null, date: "", time: "", slots: [], closed: false, reason: null, reservation: null, calYear: 0, calMonth: 0 };
   var HOLIDAYS = { "2026-12-23": true, "2026-12-24": true, "2026-12-25": true };
+  var blockedDates = {}; // date -> guestMessage ("" if none); from GET /api/blocked-dates
   var els = {
     party: document.getElementById("party-row"),
     booking: document.getElementById("booking-panel"),
@@ -56,6 +57,7 @@
     if (key === "verification-missing") return t("Veuillez compléter la vérification de sécurité.", "Please complete the security verification.");
     if (key === "verification-wrong" || key === "turnstile_failed" || key === "turnstile_missing") return t("La vérification de sécurité a échoué. Veuillez la refaire et réessayer.", "The security verification failed. Please complete it again and retry.");
     if (key === "date") return t("Veuillez choisir une date.", "Please choose a date.");
+    if (key === "date_blocked" || key === "blocked_date") return closedMessage("blocked_date");
     if (key === "time") return t("Veuillez choisir une heure.", "Please choose a time.");
     if (key === "challenge_missing") return t("La question de vérification est manquante. Actualisez-la et réessayez.", "The verification question is missing. Refresh it and try again.");
     if (key === "challenge_expired") return t("La question de vérification a expiré. Actualisez-la et réessayez.", "The verification question has expired. Refresh it and try again.");
@@ -235,6 +237,7 @@
     if (!dateStr || dateStr < torontoToday()) return true;
     if (dateStr > maxOnlineDate()) return true;
     if (!isDiningDay(dateStr)) return true;
+    if (Object.prototype.hasOwnProperty.call(blockedDates, dateStr)) return true;
     return dateStr === torontoToday() && torontoNowTime() >= "17:00";
   }
 
@@ -326,6 +329,11 @@
         btn.disabled = true;
         btn.classList.add("is-closed");
         btn.setAttribute("aria-disabled", "true");
+        if (Object.prototype.hasOwnProperty.call(blockedDates, dateStr)) {
+          btn.classList.add("is-blocked");
+          btn.title = closedMessage("blocked_date", dateStr);
+          btn.setAttribute("aria-label", formatDate(dateStr) + " — " + closedMessage("blocked_date", dateStr));
+        }
       }
       btn.setAttribute("aria-pressed", state.date === dateStr ? "true" : "false");
       btn.addEventListener("click", function (event) {
@@ -378,7 +386,13 @@
     loadSlots();
   }
 
-  function closedMessage(reason) {
+  function closedMessage(reason, dateStr) {
+    if (reason === "blocked_date" || reason === "date_blocked") {
+      var guest = dateStr ? blockedDates[dateStr] : "";
+      if (guest) return guest;
+      return t("Fermé exceptionnellement ce jour-là. Veuillez choisir une autre date ou appeler au 418 656-6667.",
+        "Exceptionally closed that day. Please choose another date or call 418 656-6667.");
+    }
     if (reason === "holiday") return t("Fermé pour les Fêtes.", "Closed for the holidays.");
     if (reason === "weekly_closed") return t("Fermé le lundi et le mardi.", "Closed Mondays & Tuesdays.");
     if (reason === "past") return t("Cette date est déjà passée.", "That date has already passed.");
@@ -478,7 +492,7 @@
     }
     if (state.closed || !state.slots.length) {
       els.closed.hidden = false;
-      els.closed.textContent = closedMessage(state.reason);
+      els.closed.textContent = closedMessage(state.reason, state.date);
       state.time = "";
       setBookingLocked(true);
       return;
@@ -512,6 +526,7 @@
         state.slots = (data.slots || []).filter(function (slot) { return slot <= "20:00"; });
         state.closed = !!data.closed || !state.slots.length;
         state.reason = data.reason || (state.slots.length ? null : "weekly_closed");
+        if (data.reason === "blocked_date" || data.reason === "date_blocked") { state.closed = true; if (data.guestMessage != null) blockedDates[requested] = data.guestMessage || ""; renderCalendar(); }
         if (data.reason === "holiday" || data.reason === "weekly_closed" || data.reason === "past" || data.reason === "same_day_cutoff" || data.reason === "too_far_ahead") state.closed = true;
         renderSlots();
       })
@@ -708,6 +723,12 @@
           var serverField = data.field;
           if (serverField === "name" || serverField === "phone" || serverField === "verification" || serverField === "date" || serverField === "time") {
             var key = serverField;
+            if (serverField === "date" && (data.error === "blocked_date" || data.error === "date_blocked")) {
+              key = "blocked_date";
+              if (data.guestMessage != null) blockedDates[state.date] = data.guestMessage || "";
+              state.closed = true; state.reason = "blocked_date"; state.slots = [];
+              renderCalendar(); renderSlots();
+            }
             if (serverField === "phone") key = data.error === "missing_phone" ? "phone-missing" : "phone-invalid";
             if (serverField === "verification") {
               key = data.error === "turnstile_missing" ? "verification-missing" : "turnstile_failed";
@@ -738,7 +759,7 @@
     if (!state.party || state.party === "5+") return;
     if (state.closed) {
       clearFieldErrors();
-      showError(closedMessage(state.reason));
+      showError(closedMessage(state.reason, state.date));
       return;
     }
     var errors = [];
@@ -778,5 +799,20 @@
   window.addEventListener("hashchange", handleHash);
   handleHash();
   renderTurnstile(false);
+  // Blocked/closure dates (admin-set). Graceful until backend live:
+  // failure just leaves the calendar as-is; Worker still enforces on POST.
+  fetch("/api/blocked-dates")
+    .then(function (res) { return res.ok ? res.json() : null; })
+    .then(function (data) {
+      if (!data) return;
+      var rows = data.blockedDates || data.dates || data.rows || [];
+      rows.forEach(function (row) {
+        var d = typeof row === "string" ? row : row && row.date;
+        if (d) blockedDates[d] = (row && (row.guestMessage || row.guest_message)) || "";
+      });
+      if (state.date && isClosedDay(state.date) && state.party && state.party !== "5+") selectDate(nextOpenDay());
+      else renderCalendar();
+    })
+    .catch(function () {});
   setInterval(syncCutoff, 30000);
 })();

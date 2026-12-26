@@ -68,3 +68,5 @@ button.btn-ghost{background:transparent;color:var(--ink)}
   .party-btn{flex:1 1 56px}
   .confirm-actions .btn,.challenge-row .btn{width:100%}
 }
+
+.cal-day.is-blocked{color:rgba(240,160,160,.75)}
