@@ -2178,7 +2178,7 @@
 
   function scanNormName(name) {
     return String(name || "").toLowerCase().normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+      .replace(/[\u0300-\u036f]/g, "").replace(/['’`]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   }
 
   function scanNormalizeRow(raw) {
@@ -2195,16 +2195,48 @@
       tables: tables,
       notes: String(raw.notes || "").trim(),
       confidence: Math.min(1, Math.max(0, conf)),
-      dup: false, done: false, result: "", checked: false,
+      dup: false, update: false, done: false, result: "", checked: false,
     };
   }
 
+  /* Re-scan dedupe (Van, 2026-12-26): same page scanned again later must
+     import only new entries. Exact match (date + normalized name + time +
+     party, tables same or not written) = already imported. Same date/name/
+     time but party or table changed = possible update: flag, never
+     auto-create a duplicate. Both stay unchecked; staff can still check
+     manually. Pure function, node-tested. */
+  function scanTablesKey(tables) {
+    return (Array.isArray(tables) ? tables : [])
+      .map(function (x) { return String(x).trim().toLowerCase(); })
+      .filter(Boolean).sort().join(",");
+  }
+  function scanClassify(row, existing) {
+    var name = scanNormName(row.name);
+    if (!name || !row.date || !row.time) return "";
+    var verdict = "";
+    (existing || []).forEach(function (ex) {
+      if (verdict === "dup") return;
+      if (ex.date !== row.date || ex.time !== row.time) return;
+      if (scanNormName(ex.name) !== name) return;
+      var exParty = Number(ex.partySize != null ? ex.partySize : ex.party);
+      var partySame = !exParty || exParty === Number(row.party);
+      var rowTables = scanTablesKey(row.tables);
+      var exTables = scanTablesKey(ex.tables);
+      var tablesSame = !rowTables || !exTables || rowTables === exTables;
+      if (partySame && tablesSame) verdict = "dup";
+      else verdict = "update";
+    });
+    return verdict;
+  }
+
   function scanFlagDuplicates() {
-    var seen = {};
-    scanRows.forEach(function (r) {
-      var key = r.date + "|" + r.time + "|" + scanNormName(r.name);
-      if (r.name && seen[key]) r.dup = true;
-      seen[key] = true;
+    /* duplicates within the scan itself */
+    scanRows.forEach(function (r, i) {
+      var verdict = scanClassify(r, scanRows.slice(0, i).map(function (o) {
+        return { date: o.date, time: o.time, name: o.name, party: o.party, tables: o.tables };
+      }));
+      if (verdict === "dup") r.dup = true;
+      else if (verdict === "update") r.update = true;
     });
     var dates = [];
     scanRows.forEach(function (r) { if (r.date && dates.indexOf(r.date) === -1) dates.push(r.date); });
@@ -2212,11 +2244,12 @@
       return fetch("/api/reservations?date=" + encodeURIComponent(date), { credentials: "same-origin" })
         .then(function (res) { return res.ok ? res.json() : null; })
         .then(function (data) {
-          (data && data.reservations || []).forEach(function (ex) {
-            scanRows.forEach(function (r) {
-              if (r.date === ex.date && r.time === ex.time &&
-                  scanNormName(r.name) && scanNormName(r.name) === scanNormName(ex.name)) r.dup = true;
-            });
+          var existing = (data && data.reservations) || [];
+          scanRows.forEach(function (r) {
+            if (r.date !== date) return;
+            var verdict = scanClassify(r, existing);
+            if (verdict === "dup") { r.dup = true; r.update = false; }
+            else if (verdict === "update" && !r.dup) r.update = true;
           });
         }).catch(function () {});
     }));
@@ -2272,8 +2305,14 @@
       if (row.dup) {
         var dup = document.createElement("span");
         dup.className = "scan-badge is-dup";
-        dup.textContent = t("Déjà dans le système ?", "Already in system?");
+        dup.textContent = t("Déjà importée", "Already imported");
         head.appendChild(dup);
+      }
+      if (row.update && !row.dup) {
+        var upd = document.createElement("span");
+        upd.className = "scan-badge is-low";
+        upd.textContent = "⚠ " + t("Changement possible — vérifier (personnes/table)", "Possible change — check (party/table)");
+        head.appendChild(upd);
       }
       card.appendChild(head);
       var grid = document.createElement("div");
@@ -2367,11 +2406,20 @@
       }
       return scanFlagDuplicates().then(function () {
         scanRows.forEach(function (r) {
-          r.checked = r.confidence >= 0.7 && !r.dup && !!r.name && !!r.date && !!r.time;
+          r.checked = r.confidence >= 0.7 && !r.dup && !r.update && !!r.name && !!r.date && !!r.time;
         });
+        var newCount = scanRows.filter(function (r) { return r.checked; }).length;
+        var dupCount = scanRows.filter(function (r) { return r.dup; }).length;
+        var updCount = scanRows.filter(function (r) { return r.update && !r.dup; }).length;
         setScanStatus(t(
-          scanRows.length + " réservation(s) trouvée(s). Vérifiez chaque ligne, puis importez. Rien n'est enregistré automatiquement.",
-          scanRows.length + " reservation(s) found. Check each row, then import. Nothing is saved automatically."));
+          scanRows.length + " réservation(s) trouvée(s) : " + newCount + " nouvelle(s) à importer" +
+            (dupCount ? ", " + dupCount + " déjà importée(s)" : "") +
+            (updCount ? ", " + updCount + " changement(s) possible(s) à vérifier" : "") +
+            ". Rien n'est enregistré automatiquement.",
+          scanRows.length + " reservation(s) found: " + newCount + " new to import" +
+            (dupCount ? ", " + dupCount + " already imported" : "") +
+            (updCount ? ", " + updCount + " possible change(s) to check" : "") +
+            ". Nothing is saved automatically."));
         renderScanRows();
       });
     }).catch(function (err) {
