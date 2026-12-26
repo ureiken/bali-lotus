@@ -520,7 +520,8 @@
           blank(m);
         }
       }
-      s = s.replace(/\b(aujourd'?hui|today|ce soir|tonight|demain|tomorrow|apres[-\s]demain)\b/g, " ");
+      // Length-preserving blank so offsets in s still line up with raw.
+      s = s.replace(/\b(aujourd'?hui|today|ce soir|tonight|demain|tomorrow|apres[-\s]demain)\b/g, function (mm) { return " ".repeat(mm.length); });
     }
     // Party size
     m = s.match(new RegExp("\\b" + numPat + "\\s*(?:personnes?|people|persons?|guests?|pers\\.?|convives?)\\b")) ||
@@ -586,12 +587,18 @@
     if (m) out.name = nameFrom(raw.slice(m.index + m[0].length - m[1].length, m.index + m[0].length));
     if (!out.name) {
       // Leftover words: skip leading filler, take first 1-3 alphabetic words.
-      var tokens = s.replace(/[,.;:!?()]+/g, " ").split(/\s+/).filter(Boolean);
+      // Token offsets in s match raw (blanking is length-preserving), so the
+      // name keeps its original accents even when the date is said first:
+      // "demain, marcel dionne, 19 h, 4 personnes, table 12".
+      var tokenRe = /[^\s,.;:!?()]+/g;
+      var tokens = [], tm;
+      while ((tm = tokenRe.exec(s)) !== null) tokens.push({ text: tm[0], index: tm.index });
       var start = 0;
-      while (start < tokens.length && (isFiller(tokens[start]) || !/^[a-z][a-z'\-]*$/.test(tokens[start]))) start++;
+      while (start < tokens.length && (isFiller(tokens[start].text) || !/^[a-z][a-z'\-]*$/.test(tokens[start].text))) start++;
       if (start < tokens.length) {
-        var rawTokens = raw.replace(/[,.;:!?()]+/g, " ").split(/\s+/).filter(Boolean);
-        out.name = nameFrom(rawTokens.slice(start).join(" "));
+        out.name = nameFrom(tokens.slice(start).map(function (tk) {
+          return raw.slice(tk.index, tk.index + tk.text.length);
+        }).join(" "));
       }
     }
     return out;
@@ -813,8 +820,8 @@
     btn.setAttribute("aria-pressed", "true");
     panelEl.hidden = false;
     live.textContent = "";
-    status.textContent = t("🎙️ Écoute… dites nom, date, heure, personnes, table, puis touchez Arrêter quand terminé. Ex. : « Marcel Dionne, demain 19 h, 4 personnes, table 12 »",
-      "🎙️ Listening… say name, date, time, party size, table, then tap Stop when done. E.g. \"Marcel Dionne, tomorrow 7pm, 4 people, table 12\"");
+    status.textContent = t("🎙️ Écoute… dites date, nom, heure, personnes, table, puis touchez Arrêter quand terminé. Ex. : « Demain, Marcel Dionne, 19 h, 4 personnes, table 12 »",
+      "🎙️ Listening… say date, name, time, party size, table, then tap Stop when done. E.g. \"Tomorrow, John Smith, 7pm, 4 people, table 12\"");
     armSilenceTimer(s);
     s.maxTimer = setTimeout(function () { stopVoice(); }, 30000);
     try { launchVoiceRec(s); } catch (e) {
