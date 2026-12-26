@@ -809,6 +809,13 @@
     var showDate = !document.getElementById("filter-date").value;
     var table = document.createElement("table");
     table.className = "res-table";
+    var colgroup = document.createElement("colgroup");
+    ["22%","46%","14%","18%"].forEach(function (w) {
+      var col = document.createElement("col");
+      col.style.width = w;
+      colgroup.appendChild(col);
+    });
+    table.appendChild(colgroup);
     var thead = document.createElement("thead");
     var headRow = document.createElement("tr");
     [t("Heure", "Time"), t("Nom", "Name"), t("Pers.", "Guests"), t("Tables", "Tables")].forEach(function (label) {
