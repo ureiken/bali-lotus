@@ -115,12 +115,88 @@
   nav.addEventListener("click", function (e) { if (e.target.closest("a")) closeNav(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeNav(); });
 
+  // Page-like transition: fade overlay, instant jump underneath, fade out.
+  // No visible scrolling when tapping Réserver / Menu / nav / logo.
+  var fade = document.createElement("div");
+  fade.className = "page-fade";
+  fade.setAttribute("aria-hidden", "true");
+  fade.innerHTML = '<img src="assets/lotus.png" alt="" width="92" height="53">';
+  document.body.appendChild(fade);
+  // Own scroll position on Back/Forward so the browser does not restore or animate it.
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  var transitioning = false;
+  var lastY = window.scrollY;
+  var pendingNav = null;
+  function jumpTo(target) {
+    var prev = html.style.scrollBehavior;
+    html.style.scrollBehavior = "auto";
+    if (!target || target.id === "accueil" || target.id === "top") window.scrollTo(0, 0);
+    else {
+      var y = target.getBoundingClientRect().top + window.scrollY - 68 - 12;
+      window.scrollTo(0, Math.max(0, y));
+    }
+    html.style.scrollBehavior = prev;
+    onScroll();
+    lastY = window.scrollY;
+  }
+  function finishTransition() {
+    transitioning = false;
+    lastY = window.scrollY;
+    if (!pendingNav) return;
+    var next = pendingNav;
+    pendingNav = null;
+    goTo(next.hash, next.push);
+  }
+  function goTo(hash, push) {
+    var id = hash ? hash.slice(1) : "";
+    var target = id ? document.getElementById(id) : null;
+    if (id && !target) return false;
+    if (transitioning) {
+      // Keep the latest tap/Back so a navigation during the fade is not dropped.
+      pendingNav = { hash: hash, push: !!push };
+      return true;
+    }
+    var reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (push) { try { history.pushState(null, "", hash || location.pathname + location.search); } catch (e) {} }
+    if (reduced) { jumpTo(target); return true; }
+    transitioning = true;
+    fade.classList.add("on");
+    setTimeout(function () {
+      jumpTo(target);
+      requestAnimationFrame(function () {
+        fade.classList.remove("on");
+        setTimeout(finishTransition, 300);
+      });
+    }, 300);
+    return true;
+  }
+  document.addEventListener("click", function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest ? e.target.closest('a[href^="#"]') : null;
+    if (!a) return;
+    var hash = a.getAttribute("href");
+    if (!hash || hash === "#" || hash === "#emporter" || hash === "#takeout") return;
+    if (a.classList.contains("skip")) return;
+    if (!document.getElementById(hash.slice(1))) return;
+    e.preventDefault();
+    closeNav();
+    goTo(hash, true);
+  });
+  window.addEventListener("popstate", function () {
+    if (location.hash === "#emporter" || location.hash === "#takeout") return;
+    // If the browser already moved the page for this history step, put it back
+    // before the fade starts so Back never shows a scroll.
+    if (Math.round(window.scrollY) !== Math.round(lastY)) window.scrollTo(0, lastY);
+    goTo(location.hash || "#accueil", false);
+  });
+
   // Scroll state, active tab highlight, mobile call button
   var hero = document.querySelector(".hero");
   var visit = document.getElementById("visite");
   var ticking = false;
   var clicked = null;
   function onScroll() {
+    if (!transitioning) lastY = window.scrollY;
     header.classList.toggle("scrolled", window.scrollY > 24);
     var cats = document.querySelectorAll(".menu-cat");
     var current = null;
@@ -137,7 +213,10 @@
     
     ticking = false;
   }
-  window.addEventListener("scroll", function () { if (!ticking) { requestAnimationFrame(onScroll); ticking = true; } }, { passive: true });
+  window.addEventListener("scroll", function () {
+    if (!transitioning) lastY = window.scrollY;
+    if (!ticking) { requestAnimationFrame(onScroll); ticking = true; }
+  }, { passive: true });
 
   // Reveal
   if ("IntersectionObserver" in window) {
