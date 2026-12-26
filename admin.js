@@ -424,7 +424,7 @@
   }
 
   function closeManualForm() {
-    if (typeof stopVoice === "function") stopVoice();
+    if (typeof cancelVoice === "function") cancelVoice();
     document.getElementById("manual-form").hidden = true;
     document.getElementById("manual-error").hidden = true;
     flushDeferredRender();
@@ -659,64 +659,168 @@
     if (parsed.tables.length) { renderManualTables(parsed.tables); markFilled(document.getElementById("manual-tables")); }
     document.getElementById("manual-form").scrollIntoView({ behavior: "smooth", block: "start" });
   }
-  function stopVoice() { if (voiceRec && voiceListening) { try { voiceRec.stop(); } catch (e) {} } }
-  function startVoice() {
-    if (voiceListening) { stopVoice(); return; }
-    if (!voiceSupported()) { syncVoice(); return; }
+  var voiceSession = null;
+  function voiceJoin(a, b) {
+    a = (a || "").trim(); b = (b || "").trim();
+    return a && b ? a + " " + b : a || b;
+  }
+  function voiceText(s) { return voiceJoin(voiceJoin(s.baseText, s.recFinal), s.interim); }
+  function clearVoiceTimers(s) {
+    if (s.silenceTimer) clearTimeout(s.silenceTimer);
+    if (s.maxTimer) clearTimeout(s.maxTimer);
+    if (s.restartTimer) clearTimeout(s.restartTimer);
+    if (s.stopTimer) clearTimeout(s.stopTimer);
+    s.silenceTimer = s.maxTimer = s.restartTimer = s.stopTimer = null;
+  }
+  function finishVoice(s, apply) {
+    if (!s || s.finished) return;
+    s.finished = true;
+    clearVoiceTimers(s);
+    if (voiceSession === s) voiceSession = null;
+    voiceRec = null;
+    voiceListening = false;
+    var btn = document.getElementById("voice-dictate");
+    btn.classList.remove("is-listening");
+    btn.setAttribute("aria-pressed", "false");
+    document.getElementById("voice-panel").hidden = true;
+    var text = voiceText(s);
+    if (apply && text) {
+      applyVoiceResult(parseVoiceReservation(text, { today: torontoToday(), tables: TABLES }));
+    } else if (apply && !s.fatal) {
+      voiceMessage(t("🎙️ Rien entendu. Touchez Dicter et parlez près du micro.",
+        "🎙️ Nothing heard. Tap Dictate and speak close to the microphone."));
+    }
+    btn.disabled = false;
+  }
+  function stopVoice() {
+    var s = voiceSession;
+    if (!s) return;
+    s.userStop = true;
+    if (s.silenceTimer) clearTimeout(s.silenceTimer);
+    if (s.maxTimer) clearTimeout(s.maxTimer);
+    if (s.restartTimer) clearTimeout(s.restartTimer);
+    if (s.running && s.rec) {
+      try { s.rec.stop(); } catch (e) { finishVoice(s, true); return; }
+      // Some browsers never fire onend after stop(); don't hang.
+      s.stopTimer = setTimeout(function () { finishVoice(s, true); }, 900);
+    } else {
+      finishVoice(s, true);
+    }
+  }
+  function cancelVoice() {
+    var s = voiceSession;
+    if (!s) return;
+    s.cancelled = true;
+    clearVoiceTimers(s);
+    if (s.rec) { try { s.rec.abort(); } catch (e) {} }
+    finishVoice(s, false);
+  }
+  function armSilenceTimer(s) {
+    if (s.silenceTimer) clearTimeout(s.silenceTimer);
+    // 5s of silence after last speech finalizes; before any speech give 9s to start talking.
+    var wait = voiceText(s) ? 5000 : 9000;
+    s.silenceTimer = setTimeout(function () {
+      if (s.finished || s.userStop || s.cancelled) return;
+      stopVoice();
+    }, wait);
+  }
+  function launchVoiceRec(s) {
+    if (s.finished || s.userStop || s.cancelled) return;
     var Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
     var rec = new Rec();
+    s.rec = rec;
     voiceRec = rec;
+    s.recFinal = "";
+    s.interim = "";
     rec.lang = lang() === "en" ? "en-CA" : "fr-CA";
     rec.interimResults = true;
-    rec.continuous = false;
+    rec.continuous = true;
     rec.maxAlternatives = 1;
-    var finalText = "";
+    rec.onstart = function () { s.running = true; };
+    rec.onresult = function (event) {
+      if (s.finished) return;
+      var interim = "";
+      var finals = [];
+      for (var i = 0; i < event.results.length; i++) {
+        // continuous results are cumulative per recognition session; rebuild each time
+        if (event.results[i].isFinal) finals.push(event.results[i][0].transcript.trim());
+        else interim += event.results[i][0].transcript;
+      }
+      s.recFinal = finals.filter(Boolean).join(" ");
+      s.interim = interim.trim();
+      var text = voiceText(s);
+      if (text) {
+        s.lastSpeechAt = Date.now();
+        document.getElementById("voice-live").textContent = text;
+        armSilenceTimer(s);
+      }
+    };
+    rec.onerror = function (event) {
+      if (s.finished || s.cancelled) return;
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        s.fatal = true;
+        voiceMessage(t("🎙️ Micro refusé. Autorisez le micro pour ce site dans les réglages du navigateur, puis réessayez.",
+          "🎙️ Microphone blocked. Allow microphone access for this site in browser settings, then try again."));
+        finishVoice(s, false);
+      } else if (event.error === "audio-capture") {
+        s.fatal = true;
+        voiceMessage(t("🎙️ Aucun micro détecté. Vérifiez le micro, puis réessayez.",
+          "🎙️ No microphone found. Check the microphone, then try again."));
+        finishVoice(s, false);
+      }
+      // no-speech / network / aborted: onend decides whether to restart.
+    };
+    rec.onend = function () {
+      s.running = false;
+      if (s.finished) return;
+      // Preserve anything heard, including a not-yet-final interim, across restarts.
+      s.baseText = voiceText(s);
+      s.recFinal = "";
+      s.interim = "";
+      if (s.cancelled || s.fatal) { finishVoice(s, false); return; }
+      if (s.userStop) { finishVoice(s, true); return; }
+      var elapsed = Date.now() - s.startedAt;
+      var silence = Date.now() - s.lastSpeechAt;
+      if (elapsed >= 30000) { finishVoice(s, true); return; }
+      if (s.baseText && silence >= 5000) { finishVoice(s, true); return; }
+      if (!s.baseText && elapsed >= 9000) { finishVoice(s, true); return; }
+      // Browser ended the session at a pause: restart and keep listening.
+      s.restarts++;
+      if (s.restarts > 25) { finishVoice(s, true); return; }
+      s.restartTimer = setTimeout(function () {
+        try { launchVoiceRec(s); } catch (e) { finishVoice(s, true); }
+      }, 250);
+    };
+    rec.start();
+  }
+  function startVoice() {
+    if (voiceSession) { stopVoice(); return; }
+    if (!voiceSupported()) { syncVoice(); return; }
     var btn = document.getElementById("voice-dictate");
     var panelEl = document.getElementById("voice-panel");
     var live = document.getElementById("voice-live");
     var status = document.getElementById("voice-status");
-    rec.onstart = function () {
-      voiceListening = true;
-      btn.classList.add("is-listening");
-      btn.setAttribute("aria-pressed", "true");
-      panelEl.hidden = false;
-      live.textContent = "";
-      status.textContent = t("🎙️ Écoute… dites nom, date, heure, personnes, table. Ex. : « Marcel Dionne, demain 19 h, 4 personnes, table 12 »",
-        "🎙️ Listening… say name, date, time, party size, table. E.g. \"Marcel Dionne, tomorrow 7pm, 4 people, table 12\"");
+    var s = {
+      rec: null, running: false, finished: false, userStop: false, cancelled: false,
+      fatal: false, baseText: "", recFinal: "", interim: "",
+      startedAt: Date.now(), lastSpeechAt: Date.now(), restarts: 0,
+      silenceTimer: null, maxTimer: null, restartTimer: null, stopTimer: null
     };
-    rec.onresult = function (event) {
-      var interim = "";
-      for (var i = event.resultIndex; i < event.results.length; i++) {
-        if (event.results[i].isFinal) finalText += event.results[i][0].transcript;
-        else interim += event.results[i][0].transcript;
-      }
-      live.textContent = (finalText + interim).trim();
-    };
-    rec.onerror = function (event) {
-      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-        voiceMessage(t("🎙️ Micro refusé. Autorisez le micro pour ce site dans les réglages du navigateur, puis réessayez.",
-          "🎙️ Microphone blocked. Allow microphone access for this site in browser settings, then try again."));
-      } else if (event.error === "no-speech") {
-        voiceMessage(t("🎙️ Rien entendu. Touchez Dicter et parlez près du micro.",
-          "🎙️ Nothing heard. Tap Dictate and speak close to the microphone."));
-      } else if (event.error !== "aborted") {
-        voiceMessage(t("🎙️ Dictée interrompue (" + event.error + "). Réessayez.",
-          "🎙️ Dictation stopped (" + event.error + "). Please try again."));
-      }
-    };
-    rec.onend = function () {
-      voiceListening = false;
-      btn.classList.remove("is-listening");
-      btn.setAttribute("aria-pressed", "false");
-      panelEl.hidden = true;
-      var text = finalText.trim() || live.textContent.trim();
-      if (text) {
-        applyVoiceResult(parseVoiceReservation(text, { today: torontoToday(), tables: TABLES }));
-      }
-    };
-    try { rec.start(); } catch (e) {
+    voiceSession = s;
+    voiceListening = true;
+    btn.classList.add("is-listening");
+    btn.setAttribute("aria-pressed", "true");
+    panelEl.hidden = false;
+    live.textContent = "";
+    status.textContent = t("🎙️ Écoute… dites nom, date, heure, personnes, table, puis touchez Arrêter quand terminé. Ex. : « Marcel Dionne, demain 19 h, 4 personnes, table 12 »",
+      "🎙️ Listening… say name, date, time, party size, table, then tap Stop when done. E.g. \"Marcel Dionne, tomorrow 7pm, 4 people, table 12\"");
+    armSilenceTimer(s);
+    s.maxTimer = setTimeout(function () { stopVoice(); }, 30000);
+    try { launchVoiceRec(s); } catch (e) {
+      s.fatal = true;
       voiceMessage(t("🎙️ Impossible de démarrer la dictée. Réessayez.",
         "🎙️ Couldn't start dictation. Please try again."));
+      finishVoice(s, false);
     }
   }
 
