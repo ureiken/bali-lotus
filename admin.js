@@ -40,7 +40,7 @@
     if (lastUpdatedAt) document.getElementById("admin-updated").textContent = updatedLabel();
     if (typeof syncPushState === "function") syncPushState();
     if (typeof syncVoice === "function") syncVoice();
-    if (typeof renderScanRows === "function" && scanRows.length) renderScanRows();
+    if (typeof renderScanRows === "function" && scanRows && scanRows.length) renderScanRows();
     if (!panel.hidden) load({ forceRender: true });
   }
 
