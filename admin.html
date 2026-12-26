@@ -7,8 +7,13 @@
 <title>Réservations — Bali Lotus</title>
 <link rel="icon" href="/assets/lotus.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0c0a09">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Réservations">
 <link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/admin.css?v=20261226-tableau-fit">
+<link rel="stylesheet" href="/admin.css?v=20261226-dictate-order">
 </head>
 <body class="admin-body">
 <header class="site-header scrolled">
@@ -36,9 +41,37 @@
   </form>
 
   <section id="staff-panel" hidden>
+    <div class="admin-push" id="admin-push" hidden>
+      <div class="admin-push-row">
+        <span class="admin-push-label" id="push-label">🔔 Notifications</span>
+        <span class="admin-push-state" id="push-state"></span>
+        <button type="button" class="admin-switch" id="push-toggle" role="switch" aria-checked="false" aria-label="Notifications"><span class="admin-switch-knob"></span></button>
+      </div>
+      <p class="admin-push-hint" id="push-hint" hidden></p>
+    </div>
     <button type="button" class="btn btn-primary admin-add" id="add-reservation"><span data-l="fr">+ Ajouter une réservation</span><span data-l="en">+ Add reservation</span></button>
+    <section id="scan-panel" class="scan-panel" hidden>
+      <h2><span data-l="fr">Réservations scannées</span><span data-l="en">Scanned reservations</span></h2>
+      <img id="scan-preview" class="scan-preview" alt="" hidden>
+      <p id="scan-status" class="scan-status" role="status"></p>
+      <div id="scan-rows" class="scan-rows"></div>
+      <div class="manual-actions">
+        <button type="button" class="btn btn-primary" id="scan-import" disabled></button>
+        <button type="button" class="btn btn-ghost" id="scan-cancel"><span data-l="fr">Annuler</span><span data-l="en">Cancel</span></button>
+      </div>
+    </section>
     <form id="manual-form" class="manual-form" hidden>
       <h2><span data-l="fr">Nouvelle réservation</span><span data-l="en">New reservation</span></h2>
+      <button type="button" class="btn btn-ghost admin-dictate" id="voice-dictate" aria-pressed="false">🎙️ <span data-l="fr">Dicter la réservation</span><span data-l="en">Dictate reservation</span></button>
+      <button type="button" class="btn btn-ghost admin-scan-btn" id="scan-book">📷 <span data-l="fr">Scanner réservation</span><span data-l="en">Scan reservation</span></button>
+      <input type="file" id="scan-file" accept="image/*" capture="environment" hidden>
+      <p class="voice-hint" id="voice-hint" hidden></p>
+      <div class="voice-panel" id="voice-panel" hidden>
+        <p class="voice-status" id="voice-status" role="status"></p>
+        <p class="voice-live" id="voice-live"></p>
+        <button type="button" class="btn btn-primary" id="voice-stop"><span data-l="fr">Arrêter</span><span data-l="en">Stop</span></button>
+      </div>
+      <p class="voice-transcript" id="voice-transcript" hidden></p>
       <div class="manual-date-block">
         <p class="manual-date-label"><span data-l="fr">Date</span><span data-l="en">Date</span></p>
         <input id="manual-date" type="hidden" required>
@@ -70,7 +103,7 @@
         <div class="admin-quick" role="group" aria-label="Date">
           <button type="button" class="btn btn-ghost" id="date-today" aria-pressed="true"><span data-l="fr">Aujourd'hui</span><span data-l="en">Today</span></button>
           <button type="button" class="btn btn-ghost" id="date-tomorrow" aria-pressed="false"><span data-l="fr">Demain</span><span data-l="en">Tomorrow</span></button>
-          <button type="button" class="btn btn-ghost" id="date-all" aria-pressed="false"><span data-l="fr">Toutes les dates</span><span data-l="en">All dates</span></button>
+          <button type="button" class="btn btn-ghost" id="date-all" aria-pressed="false"><span data-l="fr">Toutes</span><span data-l="en">All</span></button>
         </div>
         <label class="admin-date-field"><span data-l="fr">Date</span><span data-l="en">Date</span><input id="filter-date" type="date"></label>
       </div>
@@ -94,7 +127,6 @@
           <span class="kpi-count"><span id="kpi-declined-count">0</span> <span data-l="fr">réservations</span><span data-l="en">reservations</span></span>
         </button>
       </div>
-      <div class="time-breakdown" id="time-breakdown"></div>
     </div>
     <div class="admin-filters">
       <label><span data-l="fr">Statut</span><span data-l="en">Status</span>
@@ -105,21 +137,22 @@
           <option value="cancelled">Refusée</option>
         </select>
       </label>
-      <button type="button" class="btn btn-ghost" id="refresh-btn"><span data-l="fr">Actualiser</span><span data-l="en">Refresh</span></button>
-      <button type="button" class="btn btn-ghost" id="logout-btn"><span data-l="fr">Fermer</span><span data-l="en">Sign out</span></button>
     </div>
     <p id="admin-live" class="admin-live"><span class="admin-live-dot" aria-hidden="true"></span><span id="admin-updated"></span></p>
     <p id="admin-toast" class="admin-toast" role="status" hidden></p>
     <p id="admin-banner" class="admin-banner" role="status" hidden></p>
     <p id="admin-empty" class="closed-note" hidden></p>
     <div class="admin-view-toggle" role="group" aria-label="Affichage / View">
-      <button type="button" class="btn btn-ghost" id="view-cards" aria-pressed="true"><span data-l="fr">Cartes</span><span data-l="en">Cards</span></button>
-      <button type="button" class="btn btn-ghost" id="view-table" aria-pressed="false"><span data-l="fr">Tableau</span><span data-l="en">Table</span></button>
+      <button type="button" class="btn btn-ghost" id="view-table" aria-pressed="true"><span data-l="fr">Tableau</span><span data-l="en">Table</span></button>
+      <button type="button" class="btn btn-ghost" id="view-cards" aria-pressed="false"><span data-l="fr">Cartes</span><span data-l="en">Cards</span></button>
     </div>
     <div id="admin-tableview" class="admin-tableview" hidden></div>
     <div id="admin-list" class="admin-list"></div>
+    <div class="admin-close-row">
+      <button type="button" class="btn btn-ghost admin-close-bottom" id="logout-btn"><span data-l="fr">Fermer</span><span data-l="en">Sign out</span></button>
+    </div>
   </section>
 </main>
-<script src="/admin.js?v=20261226-tableau-fit"></script>
+<script src="/admin.js?v=20261226-dictate-order"></script>
 </body>
 </html>

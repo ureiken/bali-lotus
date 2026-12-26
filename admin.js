@@ -16,8 +16,8 @@
   var panel = document.getElementById("staff-panel");
   var list = document.getElementById("admin-list");
   var tableView = document.getElementById("admin-tableview");
-  var viewMode = "cards";
-  try { viewMode = localStorage.getItem("bl-admin-view") === "table" ? "table" : "cards"; } catch (e) {}
+  var viewMode = "table";
+  try { viewMode = localStorage.getItem("bl-admin-view-v2") === "cards" ? "cards" : "table"; } catch (e) {}
   var empty = document.getElementById("admin-empty");
   var loginError = document.getElementById("login-error");
 
@@ -38,6 +38,9 @@
     renderManualCalendar();
     if (manualTables) renderManualTables(manualTables.getSelected());
     if (lastUpdatedAt) document.getElementById("admin-updated").textContent = updatedLabel();
+    if (typeof syncPushState === "function") syncPushState();
+    if (typeof syncVoice === "function") syncVoice();
+    if (typeof renderScanRows === "function" && scanRows && scanRows.length) renderScanRows();
     if (!panel.hidden) load({ forceRender: true });
   }
 
@@ -198,18 +201,35 @@
     return date.toISOString().slice(0, 10);
   }
 
-  function formatDay(dateStr) {
-    var bits = dateStr.split("-").map(Number);
-    return new Intl.DateTimeFormat(lang() === "fr" ? "fr-CA" : "en-CA", {
-      timeZone: "America/Toronto", weekday: "long", year: "numeric", month: "long", day: "numeric",
-    }).format(new Date(Date.UTC(bits[0], bits[1] - 1, bits[2], 17)));
+  /*NEXT-OPEN-DAY-BEGIN*/
+  // Restaurant closed Monday/Tuesday: middle date button jumps to the next
+  // open day. Label is Demain/Tomorrow when that is literally tomorrow,
+  // otherwise the weekday name (e.g. Sunday -> Mercredi/Wednesday).
+  function nextOpenDay(todayStr) {
+    var date = addDays(todayStr, 1);
+    while (weekdayIndex(date) === 1 || weekdayIndex(date) === 2) date = addDays(date, 1);
+    return date;
   }
+
+  function nextOpenDayInfo(todayStr) {
+    var date = nextOpenDay(todayStr);
+    if (date === addDays(todayStr, 1)) return { date: date, fr: "Demain", en: "Tomorrow" };
+    var fr = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
+    var en = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    var day = weekdayIndex(date);
+    return { date: date, fr: fr[day], en: en[day] };
+  }
+  /*NEXT-OPEN-DAY-END*/
 
   function syncDateButtons() {
     var value = document.getElementById("filter-date").value;
     var today = torontoToday();
+    var next = nextOpenDayInfo(today);
+    var nextBtn = document.getElementById("date-tomorrow");
+    nextBtn.querySelector('[data-l="fr"]').textContent = next.fr;
+    nextBtn.querySelector('[data-l="en"]').textContent = next.en;
     document.getElementById("date-today").setAttribute("aria-pressed", value === today ? "true" : "false");
-    document.getElementById("date-tomorrow").setAttribute("aria-pressed", value === addDays(today, 1) ? "true" : "false");
+    nextBtn.setAttribute("aria-pressed", value === next.date ? "true" : "false");
     document.getElementById("date-all").setAttribute("aria-pressed", value ? "false" : "true");
   }
 
@@ -241,70 +261,6 @@
     ["confirmed", "pending", "declined"].forEach(function (key) {
       document.getElementById("kpi-" + key + "-guests").textContent = String(totals[key].guests);
       document.getElementById("kpi-" + key + "-count").textContent = String(totals[key].count);
-    });
-
-    var breakdown = document.getElementById("time-breakdown");
-    breakdown.innerHTML = "";
-    var heading = document.createElement("h2");
-    heading.textContent = t("Par heure", "By time");
-    breakdown.appendChild(heading);
-
-    if (!rows.length) {
-      var emptyNote = document.createElement("p");
-      emptyNote.className = "time-empty";
-      emptyNote.textContent = t("Aucune réservation pour ce filtre de date.", "No reservations for this date filter.");
-      breakdown.appendChild(emptyNote);
-      return;
-    }
-
-    var selectedDate = document.getElementById("filter-date").value;
-    var groups = [];
-    var byDate = {};
-    rows.forEach(function (row) {
-      if (!byDate[row.date]) {
-        byDate[row.date] = {};
-        groups.push(row.date);
-      }
-      if (!byDate[row.date][row.time]) {
-        byDate[row.date][row.time] = { confirmed: emptyBucket(), pending: emptyBucket(), declined: emptyBucket() };
-      }
-      addToBucket(byDate[row.date][row.time][statusBucket(row)], row);
-    });
-    groups.sort();
-    if (selectedDate) groups = groups.filter(function (date) { return date === selectedDate; });
-
-    groups.forEach(function (date) {
-      var day = document.createElement("section");
-      day.className = "time-day";
-      if (!selectedDate) {
-        var dayTitle = document.createElement("h3");
-        dayTitle.textContent = formatDay(date);
-        day.appendChild(dayTitle);
-      }
-      Object.keys(byDate[date]).sort().forEach(function (time) {
-        var slot = byDate[date][time];
-        var line = document.createElement("div");
-        line.className = "time-row";
-        var label = document.createElement("p");
-        label.className = "time-slot";
-        label.textContent = formatTime(time);
-        var stats = document.createElement("p");
-        stats.className = "time-stats";
-        [
-          [t("Confirmées", "Confirmed"), slot.confirmed],
-          [t("En attente", "Pending"), slot.pending],
-          [t("Refusées", "Declined"), slot.declined],
-        ].forEach(function (pair) {
-          if (pair[1].count === 0 && pair[0] !== t("Confirmées", "Confirmed") && pair[0] !== t("En attente", "Pending")) return;
-          var item = document.createElement("span");
-          item.textContent = pair[0] + " · " + pair[1].guests + " " + t("pers.", "guests") + " · " + pair[1].count;
-          stats.appendChild(item);
-        });
-        line.appendChild(label);
-        line.appendChild(stats);
-        day.appendChild(line);
-      });
-      breakdown.appendChild(day);
     });
   }
 
@@ -457,16 +413,423 @@
     document.getElementById("manual-notes").value = "";
     document.getElementById("manual-status").value = "confirmed";
     document.getElementById("manual-error").hidden = true;
+    document.getElementById("voice-transcript").hidden = true;
+    document.getElementById("voice-panel").hidden = true;
+    if (typeof syncVoice === "function") syncVoice();
     renderManualTables([]);
     syncManualStatus();
     form.hidden = false;
-    document.getElementById("manual-name").focus();
+    // Scroll to form top so Dicter stays visible; do not autofocus an input
+    // (mobile browsers scroll past Dicter and open the keyboard).
+    form.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function closeManualForm() {
+    if (typeof cancelVoice === "function") cancelVoice();
     document.getElementById("manual-form").hidden = true;
     document.getElementById("manual-error").hidden = true;
     flushDeferredRender();
+  }
+
+
+  /*VOICE-PARSER-START*/
+  // Pure transcript parser (FR+EN), no DOM: unit-tested by extracting this block.
+  function parseVoiceReservation(text, opts) {
+    opts = opts || {};
+    var tables = opts.tables || [];
+    var today = opts.today || "";
+    var raw = String(text || "").trim();
+    var out = { name: "", date: "", time: "", partySize: 0, phone: "", tables: [], notes: "", transcript: raw };
+    if (!raw) return out;
+    var accent = {"à":"a","á":"a","â":"a","ä":"a","è":"e","é":"e","ê":"e","ë":"e","î":"i","ï":"i","ô":"o","ö":"o","ù":"u","ú":"u","û":"u","ü":"u","ç":"c","ÿ":"y","ñ":"n"};
+    var s = raw.toLowerCase().split("").map(function (c) { return accent[c] || c; }).join("");
+    function blank(m) { s = s.slice(0, m.index) + " ".repeat(m[0].length) + s.slice(m.index + m[0].length); }
+    function addDays(iso, n) {
+      var b = iso.split("-").map(Number);
+      var d = new Date(Date.UTC(b[0], b[1] - 1, b[2] + n));
+      return d.toISOString().slice(0, 10);
+    }
+    var words = {zero:0,un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,onze:11,douze:12,treize:13,quatorze:14,quinze:15,seize:16,"dix-sept":17,"dix-huit":18,"dix-neuf":19,vingt:20,trente:30,one:1,two:2,three:3,four:4,five:5,six_:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,twenty:20,thirty:30};
+    function num(v) {
+      v = String(v).trim().toLowerCase();
+      if (/^\d+$/.test(v)) return Number(v);
+      var parts = v.split(/[\s\-]+/).filter(function (x) { return x && x !== "et"; });
+      if (parts[0] === "vingt" && parts.length > 1) return 20 + (words[parts[1]] || 0);
+      if (parts[0] === "trente" && parts.length > 1) return 30 + (words[parts[1]] || 0);
+      return words[v] || words[v + "_"] || 0;
+    }
+    var numPat = "(vingt\\s+et\\s+(?:un|une)|vingt[\\s\\-](?:deux|trois|quatre|cinq|six|sept|huit|neuf)|trente|\\d{1,2}|dix-sept|dix-huit|dix-neuf|quatorze|quinze|seize|treize|douze|onze|quatre|trois|deux|cinq|sept|huit|neuf|vingt|dix|une|un|thirty|twenty|twelve|eleven|seven|eight|three|four|five|nine|ten|two|one|six)";
+    var m;
+    // Notes: everything after "note:" / "notes"
+    m = s.match(/\bnotes?\s*[:\-]?\s+(.+)$/);
+    if (m) { out.notes = raw.slice(m.index + m[0].length - m[1].length).trim(); blank(m); }
+    // Phone: grouped or spaced digits, 10 digits (optional leading 1)
+    m = s.match(/(?:\+?1[\s.\-]?)?(?:\(?\d{3}\)?[\s.\-]?)\d{3}[\s.\-]?\d{4}\b/) ||
+        s.match(/(?:\d[\s.\-]){9}\d\b/);
+    if (m) {
+      var digits = m[0].replace(/\D/g, "");
+      if (digits.length === 11 && digits.charAt(0) === "1") digits = digits.slice(1);
+      if (digits.length === 10) { out.phone = digits; blank(m); }
+    }
+    // Phone spoken digit by digit: "quatre un huit cinq cinq cinq ..."
+    if (!out.phone) {
+      m = s.match(/(?:\b(?:telephone|phone)\s+)?((?:zero|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|\d)(?:[\s\-]+(?:zero|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|\d)){9})\b/);
+      if (m) {
+        out.phone = m[1].split(/[\s\-]+/).map(function (tok) { return /^\d$/.test(tok) ? tok : String(words[tok]); }).join("");
+        blank(m);
+      }
+    }
+    // Tables: "table 12", "tables 4a et 4b", "table 4 a", "table douze"
+    var tableItem = numPat + "\\s*([ab])?";
+    m = s.match(new RegExp("\\btables?\\s+(" + tableItem + "(?:\\s*(?:,|et|and|\\+)\\s*" + tableItem + ")*)"));
+    if (m) {
+      var itemRe = new RegExp(tableItem, "g");
+      var im;
+      while ((im = itemRe.exec(m[1])) !== null) {
+        var id = String(num(im[1])) + (im[2] || "");
+        if (tables.indexOf(id) !== -1 && out.tables.indexOf(id) === -1) out.tables.push(id);
+        if (itemRe.lastIndex === im.index) itemRe.lastIndex++;
+      }
+      out.tables.sort(function (a, b) { return tables.indexOf(a) - tables.indexOf(b); });
+      blank(m);
+    }
+    // Date
+    var months = {janvier:1,january:1,fevrier:2,february:2,mars:3,march:3,avril:4,april:4,mai:5,may:5,juin:6,june:6,juillet:7,july:7,aout:8,august:8,septembre:9,september:9,octobre:10,october:10,novembre:11,november:11,decembre:12,december:12};
+    var monthPat = Object.keys(months).join("|");
+    if (today) {
+      if (/\bapres[-\s]demain\b/.test(s)) { out.date = addDays(today, 2); }
+      else if (/\b(demain|tomorrow)\b/.test(s)) { out.date = addDays(today, 1); }
+      else if (/\b(aujourd'?hui|today|ce soir|tonight)\b/.test(s)) { out.date = today; }
+      else if ((m = s.match(new RegExp("\\b(\\d{1,2})(?:er)?\\s+(" + monthPat + ")\\b"))) ||
+               (m = s.match(new RegExp("\\b(" + monthPat + ")\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b")))) {
+        var day = /^\d/.test(m[1]) ? Number(m[1]) : Number(m[2]);
+        var mon = months[/^\d/.test(m[1]) ? m[2] : m[1]];
+        var year = Number(today.slice(0, 4));
+        var iso = year + "-" + String(mon).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+        if (iso < today) iso = (year + 1) + iso.slice(4);
+        out.date = iso; blank(m);
+      } else {
+        var weekdays = {dimanche:0,sunday:0,lundi:1,monday:1,mardi:2,tuesday:2,mercredi:3,wednesday:3,jeudi:4,thursday:4,vendredi:5,friday:5,samedi:6,saturday:6};
+        m = s.match(new RegExp("\\b(?:next\\s+)?(" + Object.keys(weekdays).join("|") + ")(\\s+prochaine?)?\\b"));
+        if (m) {
+          var tb = today.split("-").map(Number);
+          var dow = new Date(Date.UTC(tb[0], tb[1] - 1, tb[2])).getUTCDay();
+          var delta = (weekdays[m[1]] - dow + 7) % 7;
+          if ((m[2] || /^next\s/.test(m[0])) && delta === 0) delta = 7; // "samedi prochain" on a Saturday = next week
+          out.date = addDays(today, delta);
+          blank(m);
+        }
+      }
+      // Length-preserving blank so offsets in s still line up with raw.
+      s = s.replace(/\b(aujourd'?hui|today|ce soir|tonight|demain|tomorrow|apres[-\s]demain)\b/g, function (mm) { return " ".repeat(mm.length); });
+    }
+    // Party size
+    m = s.match(new RegExp("\\b" + numPat + "\\s*(?:personnes?|people|persons?|guests?|pers\\.?|convives?)\\b")) ||
+        s.match(new RegExp("\\b(?:pour|for|party of|groupe de)\\s+" + numPat + "\\b(?!\\s*(?:h\\b|heures?\\b|:|am|pm))"));
+    if (m) { var p = num(m[1]); if (p >= 1 && p <= 30) out.partySize = p; blank(m); }
+    // Time: 19h, 19 h 30, dix-neuf heures trente, sept heures et demie,
+    // six heures du soir, huit heures moins quart, 7pm, 7:30, 19:30
+    m = s.match(new RegExp("\\b" + numPat + "\\s*(?:h|heures?)\\s*(et\\s+demie?|et\\s+quart|moins\\s+quart|moins\\s+vingt|moins\\s+dix|quarante[\\s\\-]cinq|trente|quinze|vingt|\\d{2})?\\b(\\s+du\\s+soir)?")) ||
+        s.match(/\b(\d{1,2}):(\d{2})\s*(am|pm)?\b/) ||
+        s.match(/\b(\d{1,2})\s*(am|pm)\b/);
+    if (m) {
+      var hour = num(m[1]);
+      var minWord = (m[2] || "").toLowerCase().replace(/[\s\-]+/g, " ");
+      var minMap = {"et demie":30,"et demi":30,"et quart":15,"trente":30,"quinze":15,"vingt":20,"quarante cinq":45};
+      var min = /^\d{2}$/.test(minWord) ? Number(minWord) : (minMap[minWord] || 0);
+      if (minWord.indexOf("moins") === 0) { // "huit heures moins quart" = 19:45
+        min = 60 - (minWord === "moins quart" ? 15 : minWord === "moins vingt" ? 20 : 10);
+        hour -= 1;
+      }
+      var ap = ((m[3] || m[2] || "").toLowerCase() === "am" || (m[3] || m[2] || "").toLowerCase() === "pm") ? (m[3] || m[2]).toLowerCase() : "";
+      if (ap === "pm" && hour < 12) hour += 12;
+      else if (ap === "am" && hour === 12) hour = 0;
+      else if (!ap && hour >= 5 && hour <= 11) hour += 12; // dinner service (incl. "du soir")
+      if (hour >= 0 && hour <= 23 && min <= 59) {
+        out.time = String(hour).padStart(2, "0") + ":" + String(min).padStart(2, "0");
+      }
+      blank(m);
+    }
+    // Name: speech recognition returns lowercase, so don't rely on capitals.
+    // Explicit markers first ("au nom de X", "c'est X", "nom: X", "pour X"),
+    // else whatever alphabetic words remain once parsed fields/filler are gone.
+    var filler = {reservation:1,reservations:1,pour:1,for:1,table:1,tables:1,note:1,notes:1,personne:1,personnes:1,people:1,person:1,persons:1,guest:1,guests:1,convive:1,convives:1,pers:1,a:1,at:1,le:1,la:1,les:1,the:1,de:1,du:1,des:1,et:1,and:1,ce:1,soir:1,tonight:1,today:1,tomorrow:1,demain:1,telephone:1,phone:1,heure:1,heures:1,h:1,am:1,pm:1,nom:1,name:1,est:1,is:1,je:1,veux:1,voudrais:1,aimerais:1,bonjour:1,merci:1,svp:1,please:1,groupe:1,party:1,of:1,au:1,aux:1,en:1,sur:1,prochain:1,prochaine:1,next:1,quart:1,demie:1,demi:1,moins:1,zero:1,trente:1,dimanche:1,lundi:1,mardi:2,mercredi:1,jeudi:1,vendredi:1,samedi:1,sunday:1,monday:1,tuesday:1,wednesday:1,thursday:1,friday:1,saturday:1,janvier:1,fevrier:1,mars:1,avril:1,mai:1,juin:1,juillet:1,aout:1,septembre:1,octobre:1,novembre:1,decembre:1,january:1,february:1,march:1,april:1,may:1,june:1,july:1,august:1,september:1,october:1,november:1,december:1};
+    function isFiller(w) {
+      return !!filler[w] || !!words[w] || /^aujourd/.test(w) || /^apres/.test(w) || /\d/.test(w);
+    }
+    function titleCase(w) {
+      return w.split("-").map(function (part) {
+        return part.split("'").map(function (p) {
+          return p ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : p;
+        }).join("'");
+      }).join("-");
+    }
+    // Common QC surname mis-hearings; applied to the last name token only.
+    // Ambiguous ones (gagnant, boulanger, roi) need a first name before them.
+    var surnames = {tremble:"Tremblay",trembler:"Tremblay",tremblay:"Tremblay",gagnon:"Gagnon",cote:"Côté",coter:"Côté",cotes:"Côté",roy:"Roy",bouchard:"Bouchard",fortin:"Fortin",ouellette:"Ouellette",ouellet:"Ouellette",pelletier:"Pelletier",belanger:"Bélanger",morin:"Morin",lavoie:"Lavoie",bergeron:"Bergeron",proulx:"Proulx",prou:"Proulx",proux:"Proulx",simard:"Simard",couture:"Couture",grenier:"Grenier",thibault:"Thibault",tibault:"Thibault",thibeault:"Thibault",charbonneau:"Charbonneau"};
+    var surnamesAmbiguous = {gagnant:"Gagnon",boulanger:"Bélanger",roi:"Roy"};
+    function nameFrom(str) {
+      var parts = String(str).replace(/[,.;:!?()]+/g, " ").trim().split(/\s+/).filter(Boolean);
+      var kept = [], keptLow = [];
+      for (var i = 0; i < parts.length && kept.length < 3; i++) {
+        var low = parts[i].toLowerCase().split("").map(function (c) { return accent[c] || c; }).join("");
+        if (!/^[a-z][a-z'\-]*$/.test(low) || isFiller(low)) break;
+        kept.push(titleCase(parts[i])); keptLow.push(low);
+      }
+      if (kept.length) {
+        var last = keptLow[keptLow.length - 1];
+        if (surnames[last]) kept[kept.length - 1] = surnames[last];
+        else if (kept.length >= 2 && surnamesAmbiguous[last]) kept[kept.length - 1] = surnamesAmbiguous[last];
+      }
+      return kept.join(" ");
+    }
+    m = s.match(/\b(?:au nom de|nom\s*[:\-]|c'est|name is|name\s*[:\-]|pour|for)\s+([a-z][a-z'\-]*(?:\s+[a-z][a-z'\-]*){0,2})/);
+    if (m) out.name = nameFrom(raw.slice(m.index + m[0].length - m[1].length, m.index + m[0].length));
+    if (!out.name) {
+      // Leftover words: skip leading filler, take first 1-3 alphabetic words.
+      // Token offsets in s match raw (blanking is length-preserving), so the
+      // name keeps its original accents even when the date is said first:
+      // "demain, marcel dionne, 19 h, 4 personnes, table 12".
+      var tokenRe = /[^\s,.;:!?()]+/g;
+      var tokens = [], tm;
+      while ((tm = tokenRe.exec(s)) !== null) tokens.push({ text: tm[0], index: tm.index });
+      var start = 0;
+      while (start < tokens.length && (isFiller(tokens[start].text) || !/^[a-z][a-z'\-]*$/.test(tokens[start].text))) start++;
+      if (start < tokens.length) {
+        out.name = nameFrom(tokens.slice(start).map(function (tk) {
+          return raw.slice(tk.index, tk.index + tk.text.length);
+        }).join(" "));
+      }
+    }
+    return out;
+  }
+  /*VOICE-PARSER-END*/
+  if (typeof window !== "undefined") window.__blParseVoice = parseVoiceReservation;
+
+  var voiceRec = null;
+  var voiceListening = false;
+  function voiceSupported() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+  function syncVoice() {
+    var btn = document.getElementById("voice-dictate");
+    var hint = document.getElementById("voice-hint");
+    if (!btn) return;
+    if (!voiceSupported()) {
+      btn.disabled = true;
+      hint.hidden = false;
+      hint.textContent = t("🎙️ Dictée non supportée par ce navigateur. Essayez Chrome ou Safari récent.",
+        "🎙️ Dictation isn't supported in this browser. Try recent Chrome or Safari.");
+    } else if (!voiceListening) {
+      btn.disabled = false;
+      hint.hidden = true;
+    }
+  }
+  function voiceMessage(msg) {
+    var hint = document.getElementById("voice-hint");
+    hint.hidden = false;
+    hint.textContent = msg;
+  }
+  function markFilled(el) {
+    if (!el) return;
+    el.classList.add("voice-filled");
+    var clear = function () { el.classList.remove("voice-filled"); };
+    el.addEventListener("input", clear, { once: true });
+    el.addEventListener("change", clear, { once: true });
+    el.addEventListener("click", clear, { once: true });
+  }
+  function applyVoiceResult(parsed) {
+    document.getElementById("manual-form").hidden = false;
+    var transcript = document.getElementById("voice-transcript");
+    transcript.hidden = false;
+    transcript.textContent = "🎙️ « " + parsed.transcript + " » — " +
+      t("vérifiez les champs surlignés, puis Enregistrer. Rien n'est enregistré automatiquement.",
+        "check the highlighted fields, then Save. Nothing is saved automatically.");
+    if (parsed.name) { var n = document.getElementById("manual-name"); n.value = parsed.name; markFilled(n); }
+    if (parsed.date) {
+      document.getElementById("manual-date").value = parsed.date;
+      var bits = parsed.date.split("-").map(Number);
+      manualCalYear = bits[0]; manualCalMonth = bits[1] - 1;
+      renderManualCalendar();
+      markFilled(document.getElementById("manual-calendar"));
+    }
+    if (parsed.time) {
+      var sel = document.getElementById("manual-time");
+      var mins = Number(parsed.time.slice(0, 2)) * 60 + Number(parsed.time.slice(3));
+      mins = Math.max(17 * 60, Math.min(20 * 60, Math.round(mins / 15) * 15));
+      sel.value = String(Math.floor(mins / 60)).padStart(2, "0") + ":" + String(mins % 60).padStart(2, "0");
+      markFilled(sel);
+    }
+    if (parsed.partySize) { var p = document.getElementById("manual-party"); p.value = String(parsed.partySize); markFilled(p); }
+    if (parsed.phone) {
+      var ph = document.getElementById("manual-phone");
+      ph.value = parsed.phone; formatManualPhone(); markFilled(ph);
+    }
+    if (parsed.notes) { var nt = document.getElementById("manual-notes"); nt.value = parsed.notes; markFilled(nt); }
+    if (parsed.tables.length) { renderManualTables(parsed.tables); markFilled(document.getElementById("manual-tables")); }
+    document.getElementById("manual-form").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  var voiceSession = null;
+  function voiceJoin(a, b) {
+    a = (a || "").trim(); b = (b || "").trim();
+    return a && b ? a + " " + b : a || b;
+  }
+  function voiceText(s) { return voiceJoin(voiceJoin(s.baseText, s.recFinal), s.interim); }
+  function clearVoiceTimers(s) {
+    if (s.silenceTimer) clearTimeout(s.silenceTimer);
+    if (s.maxTimer) clearTimeout(s.maxTimer);
+    if (s.restartTimer) clearTimeout(s.restartTimer);
+    if (s.stopTimer) clearTimeout(s.stopTimer);
+    s.silenceTimer = s.maxTimer = s.restartTimer = s.stopTimer = null;
+  }
+  function finishVoice(s, apply) {
+    if (!s || s.finished) return;
+    s.finished = true;
+    clearVoiceTimers(s);
+    if (voiceSession === s) voiceSession = null;
+    voiceRec = null;
+    voiceListening = false;
+    var btn = document.getElementById("voice-dictate");
+    btn.classList.remove("is-listening");
+    btn.setAttribute("aria-pressed", "false");
+    document.getElementById("voice-panel").hidden = true;
+    var text = voiceText(s);
+    if (apply && text) {
+      applyVoiceResult(parseVoiceReservation(text, { today: torontoToday(), tables: TABLES }));
+    } else if (apply && !s.fatal) {
+      voiceMessage(t("🎙️ Rien entendu. Touchez Dicter et parlez près du micro.",
+        "🎙️ Nothing heard. Tap Dictate and speak close to the microphone."));
+    }
+    btn.disabled = false;
+  }
+  function stopVoice() {
+    var s = voiceSession;
+    if (!s) return;
+    s.userStop = true;
+    if (s.silenceTimer) clearTimeout(s.silenceTimer);
+    if (s.maxTimer) clearTimeout(s.maxTimer);
+    if (s.restartTimer) clearTimeout(s.restartTimer);
+    if (s.running && s.rec) {
+      try { s.rec.stop(); } catch (e) { finishVoice(s, true); return; }
+      // Some browsers never fire onend after stop(); don't hang.
+      s.stopTimer = setTimeout(function () { finishVoice(s, true); }, 900);
+    } else {
+      finishVoice(s, true);
+    }
+  }
+  function cancelVoice() {
+    var s = voiceSession;
+    if (!s) return;
+    s.cancelled = true;
+    clearVoiceTimers(s);
+    if (s.rec) { try { s.rec.abort(); } catch (e) {} }
+    finishVoice(s, false);
+  }
+  function armSilenceTimer(s) {
+    if (s.silenceTimer) clearTimeout(s.silenceTimer);
+    // 5s of silence after last speech finalizes; before any speech give 9s to start talking.
+    var wait = voiceText(s) ? 5000 : 9000;
+    s.silenceTimer = setTimeout(function () {
+      if (s.finished || s.userStop || s.cancelled) return;
+      stopVoice();
+    }, wait);
+  }
+  function launchVoiceRec(s) {
+    if (s.finished || s.userStop || s.cancelled) return;
+    var Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    var rec = new Rec();
+    s.rec = rec;
+    voiceRec = rec;
+    s.recFinal = "";
+    s.interim = "";
+    rec.lang = lang() === "en" ? "en-CA" : "fr-CA";
+    rec.interimResults = true;
+    rec.continuous = true;
+    rec.maxAlternatives = 1;
+    rec.onstart = function () { s.running = true; };
+    rec.onresult = function (event) {
+      if (s.finished) return;
+      var interim = "";
+      var finals = [];
+      for (var i = 0; i < event.results.length; i++) {
+        // continuous results are cumulative per recognition session; rebuild each time
+        if (event.results[i].isFinal) finals.push(event.results[i][0].transcript.trim());
+        else interim += event.results[i][0].transcript;
+      }
+      s.recFinal = finals.filter(Boolean).join(" ");
+      s.interim = interim.trim();
+      var text = voiceText(s);
+      if (text) {
+        s.lastSpeechAt = Date.now();
+        document.getElementById("voice-live").textContent = text;
+        armSilenceTimer(s);
+      }
+    };
+    rec.onerror = function (event) {
+      if (s.finished || s.cancelled) return;
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        s.fatal = true;
+        voiceMessage(t("🎙️ Micro refusé. Autorisez le micro pour ce site dans les réglages du navigateur, puis réessayez.",
+          "🎙️ Microphone blocked. Allow microphone access for this site in browser settings, then try again."));
+        finishVoice(s, false);
+      } else if (event.error === "audio-capture") {
+        s.fatal = true;
+        voiceMessage(t("🎙️ Aucun micro détecté. Vérifiez le micro, puis réessayez.",
+          "🎙️ No microphone found. Check the microphone, then try again."));
+        finishVoice(s, false);
+      }
+      // no-speech / network / aborted: onend decides whether to restart.
+    };
+    rec.onend = function () {
+      s.running = false;
+      if (s.finished) return;
+      // Preserve anything heard, including a not-yet-final interim, across restarts.
+      s.baseText = voiceText(s);
+      s.recFinal = "";
+      s.interim = "";
+      if (s.cancelled || s.fatal) { finishVoice(s, false); return; }
+      if (s.userStop) { finishVoice(s, true); return; }
+      var elapsed = Date.now() - s.startedAt;
+      var silence = Date.now() - s.lastSpeechAt;
+      if (elapsed >= 30000) { finishVoice(s, true); return; }
+      if (s.baseText && silence >= 5000) { finishVoice(s, true); return; }
+      if (!s.baseText && elapsed >= 9000) { finishVoice(s, true); return; }
+      // Browser ended the session at a pause: restart and keep listening.
+      s.restarts++;
+      if (s.restarts > 25) { finishVoice(s, true); return; }
+      s.restartTimer = setTimeout(function () {
+        try { launchVoiceRec(s); } catch (e) { finishVoice(s, true); }
+      }, 250);
+    };
+    rec.start();
+  }
+  function startVoice() {
+    if (voiceSession) { stopVoice(); return; }
+    if (!voiceSupported()) { syncVoice(); return; }
+    var btn = document.getElementById("voice-dictate");
+    var panelEl = document.getElementById("voice-panel");
+    var live = document.getElementById("voice-live");
+    var status = document.getElementById("voice-status");
+    var s = {
+      rec: null, running: false, finished: false, userStop: false, cancelled: false,
+      fatal: false, baseText: "", recFinal: "", interim: "",
+      startedAt: Date.now(), lastSpeechAt: Date.now(), restarts: 0,
+      silenceTimer: null, maxTimer: null, restartTimer: null, stopTimer: null
+    };
+    voiceSession = s;
+    voiceListening = true;
+    btn.classList.add("is-listening");
+    btn.setAttribute("aria-pressed", "true");
+    panelEl.hidden = false;
+    live.textContent = "";
+    status.textContent = t("🎙️ Écoute… dites date, nom, heure, personnes, table, puis touchez Arrêter quand terminé. Ex. : « Demain, Marcel Dionne, 19 h, 4 personnes, table 12 »",
+      "🎙️ Listening… say date, name, time, party size, table, then tap Stop when done. E.g. \"Tomorrow, John Smith, 7pm, 4 people, table 12\"");
+    armSilenceTimer(s);
+    s.maxTimer = setTimeout(function () { stopVoice(); }, 30000);
+    try { launchVoiceRec(s); } catch (e) {
+      s.fatal = true;
+      voiceMessage(t("🎙️ Impossible de démarrer la dictée. Réessayez.",
+        "🎙️ Couldn't start dictation. Please try again."));
+      finishVoice(s, false);
+    }
   }
 
   function showManualError(message) {
@@ -764,13 +1127,12 @@
   }
   function setViewMode(next) {
     viewMode = next === "table" ? "table" : "cards";
-    try { localStorage.setItem("bl-admin-view", viewMode); } catch (e) {}
+    try { localStorage.setItem("bl-admin-view-v2", viewMode); } catch (e) {}
     syncViewToggle();
     renderCurrent();
   }
   function openCard(rowId) {
     viewMode = "cards";
-    try { localStorage.setItem("bl-admin-view", viewMode); } catch (e) {}
     syncViewToggle();
     highlightIds[rowId] = true;
     renderCurrent();
@@ -781,19 +1143,105 @@
     }
   }
 
+
+  // Arrived: one tap, arrived or not (Van, 2026-12-26). No no-show state.
+  // Backend contract: GET includes arrived (bool) and/or arrived_at
+  // (null/timestamp); PATCH {arrived:true/false} touches nothing else.
+  var arrivedInFlight = {};
+  function rowArrived(row) {
+    if (!row) return false;
+    if (row.arrived === true || row.arrived === 1 || row.arrived === "true") return true;
+    var at = row.arrived_at != null ? row.arrived_at : row.arrivedAt;
+    return !!(at && at !== "null");
+  }
+  function setRowArrived(id, arrived, savedRow) {
+    latestRows = latestRows.map(function (item) {
+      if (item.id !== id) return item;
+      var next = Object.assign({}, item, { arrived: arrived });
+      if (savedRow && typeof savedRow === "object") {
+        if ("arrived_at" in savedRow) next.arrived_at = savedRow.arrived_at;
+        if ("arrivedAt" in savedRow) next.arrivedAt = savedRow.arrivedAt;
+      } else if (!arrived) { next.arrived_at = null; next.arrivedAt = null; }
+      return next;
+    });
+    renderedFingerprint = rowsFingerprint(latestRows);
+  }
+  function toggleArrived(row) {
+    if (arrivedInFlight[row.id]) return;
+    var next = !rowArrived(row);
+    arrivedInFlight[row.id] = true;
+    dataEpoch += 1;
+    setRowArrived(row.id, next, null);
+    renderCurrent();
+    fetch("/api/reservations/" + encodeURIComponent(row.id), {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ arrived: next }),
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) { return { ok: res.ok, data: data }; });
+    }).then(function (result) {
+      delete arrivedInFlight[row.id];
+      var savedRow = result.data && (result.data.reservation || result.data);
+      var kept = result.ok && savedRow && typeof savedRow === "object"
+        && ("arrived" in savedRow || "arrived_at" in savedRow || "arrivedAt" in savedRow)
+        && rowArrived(savedRow) === next;
+      if (!kept) {
+        // Backend ignored/refused it: revert, don't pretend (same as tables).
+        setRowArrived(row.id, !next, null);
+        showBanner(result.ok
+          ? t("Le serveur n'a pas conservé l'arrivée (fonction pas encore activée côté serveur).", "The server did not keep the arrival mark (backend not enabled yet).")
+          : t("L'arrivée n'a pas pu être enregistrée.", "The arrival mark could not be saved."));
+        renderCurrent();
+        load({ forceRender: true });
+        return;
+      }
+      setRowArrived(row.id, next, savedRow);
+      showBanner(next
+        ? t("Arrivé ✓ — ", "Arrived ✓ — ") + (row.name || "")
+        : t("Arrivée annulée — ", "Arrival mark removed — ") + (row.name || ""));
+      renderCurrent();
+      load({ forceRender: true });
+    }).catch(function () {
+      delete arrivedInFlight[row.id];
+      setRowArrived(row.id, !next, null);
+      showBanner(t("L'arrivée n'a pas pu être enregistrée.", "The arrival mark could not be saved."));
+      renderCurrent();
+    });
+  }
+  function arrivedCheckButton(row) {
+    var arrived = rowArrived(row);
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "arrived-check" + (arrived ? " is-on" : "");
+    btn.textContent = "✓";
+    btn.setAttribute("aria-pressed", arrived ? "true" : "false");
+    var label = arrived
+      ? t("Arrivé — touchez pour annuler", "Arrived — tap to undo")
+      : t("Marquer comme arrivé", "Mark as arrived");
+    btn.title = label;
+    btn.setAttribute("aria-label", label + (row.name ? " · " + row.name : ""));
+    btn.addEventListener("click", function (event) {
+      event.stopPropagation();
+      toggleArrived(row);
+    });
+    btn.addEventListener("keydown", function (event) { event.stopPropagation(); });
+    return btn;
+  }
+
   function sourceIcon(row) {
     var src = String(row.source == null ? "" : row.source).toLowerCase();
     var manual = src === "manual";
     var online = src === "" || src === "online" || src === "web" || src === "website" || src === "public";
     if (!manual && !online) return null;
-    var label = manual ? t("Manuel", "Manual") : t("En ligne", "Online");
+    var label = manual ? t("Par téléphone", "By phone") : t("En ligne", "Online");
     var span = document.createElement("span");
     span.className = "source-icon " + (manual ? "is-manual" : "is-online");
     span.title = label;
     span.setAttribute("role", "img");
     span.setAttribute("aria-label", label);
     span.innerHTML = manual
-      ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>'
+      ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>'
       : '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
     return span;
   }
@@ -810,7 +1258,7 @@
     var table = document.createElement("table");
     table.className = "res-table";
     var colgroup = document.createElement("colgroup");
-    ["22%","46%","14%","18%"].forEach(function (w) {
+    ["12%","20%","38%","12%","18%"].forEach(function (w) {
       var col = document.createElement("col");
       col.style.width = w;
       colgroup.appendChild(col);
@@ -818,10 +1266,11 @@
     table.appendChild(colgroup);
     var thead = document.createElement("thead");
     var headRow = document.createElement("tr");
-    [t("Heure", "Time"), t("Nom", "Name"), t("Pers.", "Guests"), t("Tables", "Tables")].forEach(function (label) {
+    [t("✓", "✓"), t("Heure", "Time"), t("Nom", "Name"), t("Pers.", "Guests"), t("Tables", "Tables")].forEach(function (label, i) {
       var th = document.createElement("th");
       th.scope = "col";
       th.textContent = label;
+      if (i === 0) { th.className = "res-arrived-head"; th.title = t("Arrivé", "Arrived"); th.setAttribute("aria-label", t("Arrivé", "Arrived")); }
       headRow.appendChild(th);
     });
     thead.appendChild(headRow);
@@ -829,11 +1278,11 @@
     var tbody = document.createElement("tbody");
     sorted.forEach(function (row) {
       var tr = document.createElement("tr");
-      tr.className = "res-row " + statusClass(row.status) + (highlightIds[row.id] ? " is-new" : "");
+      tr.className = "res-row " + statusClass(row.status) + (rowArrived(row) ? " is-arrived" : "") + (highlightIds[row.id] ? " is-new" : "");
       tr.setAttribute("data-id", row.id);
       tr.setAttribute("tabindex", "0");
       tr.setAttribute("role", "button");
-      tr.setAttribute("aria-label", (row.name || "") + " · " + formatTime(row.time) + " · " + statusLabel(row.status));
+      tr.setAttribute("aria-label", (row.name || "") + " · " + formatTime(row.time) + " · " + statusLabel(row.status) + (rowArrived(row) ? " · " + t("Arrivé", "Arrived") : ""));
       function cell(className, text) {
         var td = document.createElement("td");
         td.className = className;
@@ -841,6 +1290,8 @@
         tr.appendChild(td);
         return td;
       }
+      var arrivedCell = cell("res-arrived", "");
+      arrivedCell.appendChild(arrivedCheckButton(row));
       var timeCell = cell("res-time", "");
       var dot = document.createElement("span");
       dot.className = "status-dot " + statusClass(row.status);
@@ -900,7 +1351,7 @@
     empty.textContent = t("Aucune réservation pour ce filtre.", "No reservations for this filter.");
     sortReservations(rows).forEach(function (row) {
       var card = document.createElement("article");
-      card.className = "admin-card " + statusClass(row.status) + (highlightIds[row.id] ? " is-new" : "");
+      card.className = "admin-card " + statusClass(row.status) + (rowArrived(row) ? " is-arrived" : "") + (highlightIds[row.id] ? " is-new" : "");
       card.setAttribute("data-id", row.id);
       var title = document.createElement("h2");
       title.textContent = row.confirmationCode + " · " + row.name;
@@ -950,6 +1401,13 @@
         actions.appendChild(a);
       }
 
+      var arrivedBtn = document.createElement("button");
+      arrivedBtn.type = "button";
+      arrivedBtn.className = "btn btn-arrived" + (rowArrived(row) ? " is-on" : "");
+      arrivedBtn.textContent = t("Arrivé ✓", "Arrived ✓");
+      arrivedBtn.setAttribute("aria-pressed", rowArrived(row) ? "true" : "false");
+      arrivedBtn.addEventListener("click", function () { clearPendingDelete(); toggleArrived(row); });
+      actions.appendChild(arrivedBtn);
       addButton(t("Tables", "Tables"), "btn-ghost", function () {
         clearPendingDelete();
         tablePickerId = tablePickerId === row.id ? "" : row.id;
@@ -1324,6 +1782,8 @@
   function formBusy() {
     var manual = document.getElementById("manual-form");
     if (manual && !manual.hidden) return true;
+    var scan = document.getElementById("scan-panel");
+    if (scan && !scan.hidden) return true;
     if (editingId) return true;
     if (tablePickerId) return true;
     var active = document.activeElement;
@@ -1568,14 +2028,13 @@
     });
   });
 
-  document.getElementById("refresh-btn").addEventListener("click", function () { load({ forceRender: true }); });
   document.getElementById("filter-date").addEventListener("change", function () {
     syncDateButtons();
     knownIds = null;
     load({ forceRender: true });
   });
   document.getElementById("date-today").addEventListener("click", function () { setDateFilter(torontoToday()); });
-  document.getElementById("date-tomorrow").addEventListener("click", function () { setDateFilter(addDays(torontoToday(), 1)); });
+  document.getElementById("date-tomorrow").addEventListener("click", function () { setDateFilter(nextOpenDay(torontoToday())); });
   document.getElementById("date-all").addEventListener("click", function () { setDateFilter(""); });
   document.getElementById("filter-status").addEventListener("change", function () {
     syncKpiButtons();
@@ -1600,6 +2059,9 @@
     else closeManualForm();
   });
   document.getElementById("manual-cancel").addEventListener("click", closeManualForm);
+  document.getElementById("voice-dictate").addEventListener("click", startVoice);
+  document.getElementById("voice-stop").addEventListener("click", stopVoice);
+  syncVoice();
   document.getElementById("manual-phone").addEventListener("input", formatManualPhone);
   document.getElementById("manual-form").addEventListener("submit", function (e) {
     e.preventDefault();
@@ -1664,6 +2126,430 @@
       showManualError(t("La réservation n'a pas pu être enregistrée.", "The reservation could not be saved."));
     });
   });
+
+  /* ---- Photo import: scan the reservation book (Van, 2026-12-26) ----
+     Staff snap a page -> POST /api/scan-reservations (vision AI on the
+     Worker, extraction only, photo never stored) -> editable review list
+     -> staff confirm -> created one by one via POST /api/admin/reservations.
+     Never auto-imports. Backend unavailable = FR/EN "coming soon" state. */
+  var scanRows = [];
+  var scanBusy = false;
+  var scanPanel = document.getElementById("scan-panel");
+  var scanStatusEl = document.getElementById("scan-status");
+  var scanRowsEl = document.getElementById("scan-rows");
+  var scanImportBtn = document.getElementById("scan-import");
+
+  function syncScan() {
+    var n = scanRows.filter(function (r) { return r.checked && !r.done; }).length;
+    scanImportBtn.textContent = t("Importer (" + n + ")", "Import (" + n + ")");
+    scanImportBtn.disabled = scanBusy || n === 0;
+    document.getElementById("scan-book").disabled = scanBusy;
+  }
+
+  function scanNormName(name) {
+    return String(name || "").toLowerCase().normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function scanNormalizeRow(raw) {
+    var tables = (Array.isArray(raw.tables) ? raw.tables : [])
+      .map(function (x) { return String(x).trim().toLowerCase(); })
+      .filter(function (x, i, a) { return TABLES.indexOf(x) !== -1 && a.indexOf(x) === i; });
+    var conf = typeof raw.confidence === "number" ? raw.confidence : 0.5;
+    return {
+      name: String(raw.name || "").trim(),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(raw.date || "") ? raw.date : "",
+      time: /^\d{2}:\d{2}$/.test(raw.time || "") ? raw.time : "",
+      party: Math.min(30, Math.max(1, parseInt(raw.party, 10) || 2)),
+      phone: String(raw.phone || "").trim(),
+      tables: tables,
+      notes: String(raw.notes || "").trim(),
+      confidence: Math.min(1, Math.max(0, conf)),
+      dup: false, done: false, result: "", checked: false,
+    };
+  }
+
+  function scanFlagDuplicates() {
+    var seen = {};
+    scanRows.forEach(function (r) {
+      var key = r.date + "|" + r.time + "|" + scanNormName(r.name);
+      if (r.name && seen[key]) r.dup = true;
+      seen[key] = true;
+    });
+    var dates = [];
+    scanRows.forEach(function (r) { if (r.date && dates.indexOf(r.date) === -1) dates.push(r.date); });
+    return Promise.all(dates.map(function (date) {
+      return fetch("/api/reservations?date=" + encodeURIComponent(date), { credentials: "same-origin" })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (data) {
+          (data && data.reservations || []).forEach(function (ex) {
+            scanRows.forEach(function (r) {
+              if (r.date === ex.date && r.time === ex.time &&
+                  scanNormName(r.name) && scanNormName(r.name) === scanNormName(ex.name)) r.dup = true;
+            });
+          });
+        }).catch(function () {});
+    }));
+  }
+
+  function scanField(row, key, labelFr, labelEn, type, attrs) {
+    var label = document.createElement("label");
+    label.className = "scan-field";
+    var span = document.createElement("span");
+    span.textContent = t(labelFr, labelEn);
+    var input = document.createElement("input");
+    input.type = type || "text";
+    if (attrs) Object.keys(attrs).forEach(function (k) { input.setAttribute(k, attrs[k]); });
+    input.value = key === "tables" ? row.tables.join(", ") : (row[key] == null ? "" : row[key]);
+    input.addEventListener("input", function () {
+      if (key === "tables") {
+        row.tables = input.value.split(/[,\s]+/).map(function (x) { return x.trim().toLowerCase(); })
+          .filter(function (x, i, a) { return TABLES.indexOf(x) !== -1 && a.indexOf(x) === i; });
+      } else if (key === "party") {
+        row.party = Math.min(30, Math.max(1, parseInt(input.value, 10) || 2));
+      } else {
+        row[key] = input.value.trim();
+      }
+    });
+    label.appendChild(span);
+    label.appendChild(input);
+    return label;
+  }
+
+  function renderScanRows() {
+    scanRowsEl.innerHTML = "";
+    scanRows.forEach(function (row) {
+      var card = document.createElement("div");
+      card.className = "scan-row" + (row.confidence < 0.7 ? " is-low" : "") + (row.done ? " is-done" : "");
+      var head = document.createElement("label");
+      head.className = "scan-row-head";
+      var box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = row.checked;
+      box.disabled = row.done;
+      box.addEventListener("change", function () { row.checked = box.checked; syncScan(); });
+      var title = document.createElement("strong");
+      title.textContent = row.name || t("(nom illisible)", "(unreadable name)");
+      head.appendChild(box);
+      head.appendChild(title);
+      if (row.confidence < 0.7) {
+        var badge = document.createElement("span");
+        badge.className = "scan-badge is-low";
+        badge.textContent = "⚠ " + t("À vérifier", "Check") + " · " + Math.round(row.confidence * 100) + " %";
+        head.appendChild(badge);
+      }
+      if (row.dup) {
+        var dup = document.createElement("span");
+        dup.className = "scan-badge is-dup";
+        dup.textContent = t("Déjà dans le système ?", "Already in system?");
+        head.appendChild(dup);
+      }
+      card.appendChild(head);
+      var grid = document.createElement("div");
+      grid.className = "scan-grid";
+      grid.appendChild(scanField(row, "name", "Nom", "Name"));
+      grid.appendChild(scanField(row, "date", "Date", "Date", "date"));
+      grid.appendChild(scanField(row, "time", "Heure", "Time", "time"));
+      grid.appendChild(scanField(row, "party", "Personnes", "Party", "number", { min: "1", max: "30" }));
+      grid.appendChild(scanField(row, "phone", "Téléphone", "Phone", "tel"));
+      grid.appendChild(scanField(row, "tables", "Tables", "Tables"));
+      grid.appendChild(scanField(row, "notes", "Notes", "Notes"));
+      card.appendChild(grid);
+      if (row.result) {
+        var res = document.createElement("p");
+        res.className = "scan-result";
+        res.textContent = row.result;
+        card.appendChild(res);
+      }
+      scanRowsEl.appendChild(card);
+    });
+    syncScan();
+  }
+
+  function scanDownscale(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.naturalWidth * scale);
+        canvas.height = Math.round(img.naturalHeight * scale);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("image")); };
+      img.src = url;
+    });
+  }
+
+  function scanUnavailable() {
+    scanStatusEl.textContent = t(
+      "Le scan n'est pas encore disponible. Réessayez plus tard ou entrez les réservations manuellement.",
+      "Scanning is not available yet. Try again later or enter reservations manually.");
+  }
+
+  function handleScanFile(file) {
+    if (!file || scanBusy) return;
+    scanBusy = true;
+    scanRows = [];
+    scanPanel.hidden = false;
+    scanRowsEl.innerHTML = "";
+    scanStatusEl.textContent = t("Lecture de la photo…", "Reading photo…");
+    syncScan();
+    scanPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+    scanDownscale(file).then(function (dataUrl) {
+      var preview = document.getElementById("scan-preview");
+      preview.src = dataUrl;
+      preview.hidden = false;
+      return fetch("/api/scan-reservations", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ image: dataUrl }),
+      });
+    }).then(function (res) {
+      if (res.status === 401) { showLogin(); throw new Error("auth"); }
+      if (res.status === 404 || res.status === 501 || res.status === 503) {
+        scanUnavailable();
+        return null;
+      }
+      return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+    }).then(function (result) {
+      if (!result) return;
+      if (!result.ok) {
+        if (result.data && result.data.error === "scan_unavailable") { scanUnavailable(); return; }
+        scanStatusEl.textContent = apiErrorMessage(result.data,
+          "La photo n'a pas pu être lue. Réessayez avec une photo plus nette.",
+          "The photo could not be read. Try again with a clearer photo.");
+        return;
+      }
+      scanRows = (result.data.rows || []).map(scanNormalizeRow);
+      if (!scanRows.length) {
+        scanStatusEl.textContent = t(
+          "Aucune réservation trouvée sur la photo. Réessayez de plus près, bien éclairé.",
+          "No reservations found in the photo. Try closer, with good light.");
+        return;
+      }
+      return scanFlagDuplicates().then(function () {
+        scanRows.forEach(function (r) {
+          r.checked = r.confidence >= 0.7 && !r.dup && !!r.name && !!r.date && !!r.time;
+        });
+        scanStatusEl.textContent = t(
+          scanRows.length + " réservation(s) trouvée(s). Vérifiez chaque ligne, puis importez. Rien n'est enregistré automatiquement.",
+          scanRows.length + " reservation(s) found. Check each row, then import. Nothing is saved automatically.");
+        renderScanRows();
+      });
+    }).catch(function (err) {
+      if (err && err.message !== "auth") {
+        scanStatusEl.textContent = t(
+          "La photo n'a pas pu être lue. Réessayez avec une photo plus nette.",
+          "The photo could not be read. Try again with a clearer photo.");
+      }
+    }).then(function () {
+      scanBusy = false;
+      syncScan();
+    });
+  }
+
+  function importScanRows() {
+    var queue = scanRows.filter(function (r) { return r.checked && !r.done; });
+    if (!queue.length || scanBusy) return;
+    scanBusy = true;
+    syncScan();
+    var chain = Promise.resolve();
+    queue.forEach(function (row) {
+      chain = chain.then(function () {
+        if (!row.name || !row.date || !row.time) {
+          row.result = "✕ " + t("Nom, date et heure requis.", "Name, date and time required.");
+          renderScanRows();
+          return;
+        }
+        return fetch("/api/admin/reservations", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            date: row.date, time: row.time, partySize: row.party, name: row.name,
+            phone: row.phone, notes: row.notes, status: "confirmed", tables: row.tables,
+          }),
+        }).then(function (res) {
+          return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+        }).then(function (result) {
+          if (result.ok) {
+            row.done = true;
+            row.checked = false;
+            row.result = "✓ " + t("Importée", "Imported");
+          } else {
+            row.result = "✕ " + apiErrorMessage(result.data,
+              "Échec de l'import.", "Import failed.");
+          }
+          renderScanRows();
+        }).catch(function () {
+          row.result = "✕ " + t("Échec de l'import.", "Import failed.");
+          renderScanRows();
+        });
+      });
+    });
+    chain.then(function () {
+      scanBusy = false;
+      var okCount = scanRows.filter(function (r) { return r.done; }).length;
+      scanStatusEl.textContent = t(
+        okCount + " réservation(s) importée(s).",
+        okCount + " reservation(s) imported.");
+      dataEpoch += 1;
+      load({ forceRender: true });
+      syncScan();
+    });
+  }
+
+  document.getElementById("scan-book").addEventListener("click", function () {
+    document.getElementById("scan-file").click();
+  });
+  document.getElementById("scan-file").addEventListener("change", function (e) {
+    handleScanFile(e.target.files && e.target.files[0]);
+    e.target.value = "";
+  });
+  document.getElementById("scan-cancel").addEventListener("click", function () {
+    scanPanel.hidden = true;
+    scanRows = [];
+    scanRowsEl.innerHTML = "";
+    document.getElementById("scan-preview").hidden = true;
+  });
+  scanImportBtn.addEventListener("click", importScanRows);
+  syncScan();
+
+  /* ---- Web Push notifications (PWA) ---- */
+  var pushBox = document.getElementById("admin-push");
+  var pushToggle = document.getElementById("push-toggle");
+  var pushLabel = document.getElementById("push-label");
+  var pushStateEl = document.getElementById("push-state");
+  var pushHint = document.getElementById("push-hint");
+  var pushSupported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  var pushState = "off";
+
+  function syncPushState() {
+    if (!pushBox || !pushToggle) return;
+    pushBox.hidden = false;
+    pushLabel.textContent = "🔔 " + t("Notifications", "Notifications");
+    pushToggle.setAttribute("aria-label", t("Notifications", "Notifications"));
+    pushToggle.setAttribute("aria-checked", pushState === "on" ? "true" : "false");
+    pushToggle.disabled = pushState !== "on" && pushState !== "off";
+    pushHint.hidden = true;
+    if (pushState === "on") {
+      pushStateEl.textContent = t("Activées", "On");
+    } else if (pushState === "denied") {
+      pushStateEl.textContent = t("Refusées", "Blocked");
+      pushHint.hidden = false;
+      pushHint.textContent = t(
+        "Autorisez les notifications dans les réglages du téléphone pour les recevoir.",
+        "Allow notifications in your phone settings to receive them.");
+    } else if (pushState === "unsupported") {
+      pushStateEl.textContent = t("Non supportées", "Not supported");
+      pushHint.hidden = false;
+      pushHint.textContent = t(
+        "Sur iPhone : ajoutez cette page à l'écran d'accueil (iOS 16.4 ou plus), puis ouvrez-la depuis l'icône.",
+        "On iPhone: add this page to your Home Screen (iOS 16.4+), then open it from the icon.");
+    } else if (pushState === "unavailable") {
+      pushStateEl.textContent = t("Bientôt disponibles", "Coming soon");
+    } else if (pushState === "busy") {
+      pushStateEl.textContent = t("Un instant…", "Working…");
+    } else {
+      pushStateEl.textContent = t("Désactivées", "Off");
+    }
+  }
+
+  function setPushState(state) { pushState = state; syncPushState(); }
+
+  function urlBase64ToUint8Array(base64String) {
+    var padding = "=".repeat((4 - base64String.length % 4) % 4);
+    var base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    var raw = window.atob(base64);
+    var output = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) output[i] = raw.charCodeAt(i);
+    return output;
+  }
+
+  function refreshPushState() {
+    if (!pushSupported) { setPushState("unsupported"); return; }
+    if (Notification.permission === "denied") { setPushState("denied"); return; }
+    navigator.serviceWorker.ready.then(function (reg) {
+      return reg.pushManager.getSubscription();
+    }).then(function (sub) {
+      if (sub && Notification.permission === "granted") { setPushState("on"); return null; }
+      // Not subscribed: probe backend so toggle shows "Coming soon" until Grok's endpoints are live.
+      return fetch("/api/push/vapid-public-key", { credentials: "same-origin" })
+        .then(function (res) { setPushState(res.ok ? "off" : "unavailable"); })
+        .catch(function () { setPushState("unavailable"); });
+    }).catch(function () { setPushState("unavailable"); });
+  }
+
+  function enablePush() {
+    setPushState("busy");
+    Notification.requestPermission().then(function (permission) {
+      if (permission !== "granted") {
+        setPushState(permission === "denied" ? "denied" : "off");
+        return null;
+      }
+      return fetch("/api/push/vapid-public-key", { credentials: "same-origin" })
+        .then(function (res) { if (!res.ok) throw new Error("no-key"); return res.json(); })
+        .then(function (data) {
+          var key = data && (data.publicKey || data.vapidPublicKey);
+          if (!key) throw new Error("no-key");
+          return navigator.serviceWorker.ready.then(function (reg) {
+            return reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: urlBase64ToUint8Array(key)
+            });
+          });
+        })
+        .then(function (subscription) {
+          return fetch("/api/push/subscribe", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ subscription: subscription.toJSON() })
+          }).then(function (res) { if (!res.ok) throw new Error("subscribe-failed"); });
+        })
+        .then(function () { setPushState("on"); })
+        .catch(function () { setPushState("unavailable"); });
+    }).catch(function () { setPushState("off"); });
+  }
+
+  function disablePush() {
+    setPushState("busy");
+    navigator.serviceWorker.ready.then(function (reg) {
+      return reg.pushManager.getSubscription();
+    }).then(function (sub) {
+      if (!sub) return null;
+      var endpoint = sub.endpoint;
+      // Best effort: tell backend, ignore failure (endpoint may not support DELETE yet).
+      return fetch("/api/push/subscribe", {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ endpoint: endpoint, subscription: sub.toJSON() })
+      }).catch(function () {}).then(function () { return sub.unsubscribe(); });
+    }).then(function () { setPushState("off"); })
+      .catch(function () { refreshPushState(); });
+  }
+
+  if (pushToggle) {
+    pushToggle.addEventListener("click", function () {
+      if (!pushSupported) { setPushState("unsupported"); return; }
+      if (pushState === "on") disablePush();
+      else if (pushState === "off") enablePush();
+    });
+  }
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" })
+      .then(refreshPushState)
+      .catch(function () { if (pushBox) pushBox.hidden = true; });
+  } else if (pushBox) {
+    setPushState("unsupported");
+  }
 
   fetch("/api/staff/session", { credentials: "same-origin" })
     .then(function (res) { return res.json(); })
