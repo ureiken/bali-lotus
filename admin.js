@@ -144,7 +144,7 @@
   var tablePickerId = "";
   // Canonical fallback; GET /api/reservations returns the authoritative list
   // in `tables`, which replaces this when present (see load()).
-  var TABLES = ["1","2","3","4a","4b","5a","5b","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26"];
+  var TABLES = ["1","2","3","4","5","6","8","9","10","11","12","14","15","16","17","18","19","20","21","24","25","22","27","28","29","30"];
   var manualTables = null;
   var editCalYear = 0;
   var editCalMonth = 0;
@@ -481,7 +481,7 @@
         blank(m);
       }
     }
-    // Tables: "table 12", "tables 4a et 4b", "table 4 a", "table douze"
+    // Tables: "table 12", "tables 4 et 5", "table douze"
     var tableItem = numPat + "\\s*([ab])?";
     m = s.match(new RegExp("\\btables?\\s+(" + tableItem + "(?:\\s*(?:,|et|and|\\+)\\s*" + tableItem + ")*)"));
     if (m) {
