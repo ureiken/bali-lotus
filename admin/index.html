@@ -6,9 +6,12 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Réservations — Bali Lotus</title>
 <link rel="icon" href="/assets/lotus.png" type="image/png">
-<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png?v=20261226-ios-icon">
+<link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png?v=20261226-ios-icon">
+<link rel="icon" type="image/png" sizes="512x512" href="/assets/icon-512.png?v=20261226-ios-icon">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0c0a09">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Réservations">
@@ -93,7 +96,6 @@
           <option value="pending">En attente</option>
         </select>
       </label>
-      <p id="manual-blocked-warn" class="manual-blocked-warn" role="alert" hidden></p>
       <p id="manual-error" class="res-error" role="alert" hidden></p>
       <div class="manual-actions">
         <button class="btn btn-primary" type="submit"><span data-l="fr">Enregistrer</span><span data-l="en">Save</span></button>
@@ -150,20 +152,6 @@
     </div>
     <div id="admin-tableview" class="admin-tableview" hidden></div>
     <div id="admin-list" class="admin-list"></div>
-
-    <button type="button" class="btn btn-ghost admin-history-btn" id="closures-toggle" aria-expanded="false">🚫 <span data-l="fr">Fermetures</span><span data-l="en">Closures</span></button>
-    <section id="closures-panel" class="history-panel" hidden>
-      <h2><span data-l="fr">Dates fermées</span><span data-l="en">Blocked dates</span></h2>
-      <p class="history-meta"><span data-l="fr">Bloquez une date (panne, fermeture exceptionnelle…) : les réservations en ligne seront refusées ce jour-là. Les réservations ajoutées manuellement restent possibles, avec un avertissement.</span><span data-l="en">Block a date (equipment failure, exceptional closure…): online reservations will be refused that day. Manual reservations stay possible, with a warning.</span></p>
-      <div class="history-dates">
-        <label><span data-l="fr">Date à bloquer</span><span data-l="en">Date to block</span><input id="closure-date" type="date"></label>
-        <label><span data-l="fr">Raison (interne, facultatif)</span><span data-l="en">Reason (internal, optional)</span><input id="closure-reason" type="text" maxlength="200" autocomplete="off"></label>
-      </div>
-      <label><span data-l="fr">Message aux clients (facultatif)</span><span data-l="en">Guest message (optional)</span><input id="closure-guest" type="text" maxlength="200" autocomplete="off"></label>
-      <button type="button" class="btn btn-primary" id="closure-add"><span data-l="fr">Bloquer cette date</span><span data-l="en">Block this date</span></button>
-      <p id="closures-status" class="scan-status" role="status"></p>
-      <div id="closures-list" class="history-results"></div>
-    </section>
     <button type="button" class="btn btn-ghost admin-history-btn" id="history-toggle" aria-expanded="false">🕘 <span data-l="fr">Historique</span><span data-l="en">History</span></button>
     <section id="history-panel" class="history-panel" hidden>
       <h2><span data-l="fr">Historique des réservations</span><span data-l="en">Reservation history</span></h2>
