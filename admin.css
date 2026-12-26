@@ -241,3 +241,10 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 .quick-tables-sheet .table-picker{margin-top:6px;padding-top:0;border-top:0}
 .quick-tables-sheet .table-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (min-width:560px){.quick-tables-overlay{align-items:center;padding:20px}.quick-tables-sheet{border-radius:20px;border-bottom:1px solid var(--line-strong,rgba(255,255,255,.25))}.quick-tables-sheet .table-grid{grid-template-columns:repeat(7,minmax(0,1fr))}}
+
+.pending-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;margin:0 0 14px;padding:12px 16px;border:1px solid var(--pink);border-radius:16px;background:rgba(239,90,166,.16);box-shadow:inset 3px 0 0 var(--pink),0 0 18px rgba(239,90,166,.22);color:var(--ink);font:inherit;font-weight:600;text-align:left;cursor:pointer}
+.pending-banner[hidden]{display:none !important}
+.pending-banner:active{filter:brightness(1.12)}
+.pending-banner-count{display:inline-flex;align-items:center;justify-content:center;min-width:34px;min-height:34px;padding:0 8px;border-radius:999px;background:var(--pink);color:#fff;font-size:18px}
+.pending-banner-sub{display:block;color:var(--muted);font-size:13px;font-weight:400}
+.pending-banner-arrow{color:var(--pink);font-size:22px}

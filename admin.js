@@ -12,6 +12,8 @@
   var toastTimer = 0;
   var lastUpdatedAt = 0;
   var dataEpoch = 0;
+  var pendingAllCount = null;
+  var pendingFetchInFlight = false;
   var loginForm = document.getElementById("staff-login");
   var panel = document.getElementById("staff-panel");
   var list = document.getElementById("admin-list");
@@ -42,6 +44,7 @@
     if (typeof syncVoice === "function") syncVoice();
     if (typeof syncScan === "function") syncScan();
     if (typeof syncHistory === "function") syncHistory();
+    if (typeof renderPendingBanner === "function") renderPendingBanner();
     if (typeof renderScanRows === "function" && scanRows && scanRows.length) renderScanRows();
     if (!panel.hidden) load({ forceRender: true });
   }
@@ -168,6 +171,20 @@
     var m = hhmm.slice(3);
     if (lang() === "fr") return h + " h " + m;
     return (h % 12 || 12) + ":" + m + " " + (h >= 12 ? "PM" : "AM");
+  }
+
+  function formatDateShort(dateStr) {
+    if (!dateStr || dateStr.length < 10) return dateStr || "";
+    var bits = dateStr.split("-").map(Number);
+    var day = weekdayIndex(dateStr);
+    if (lang() === "fr") {
+      var wd = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+      var mo = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+      return wd[day] + " " + bits[2] + " " + mo[bits[1] - 1];
+    }
+    var wdEn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    var moEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return wdEn[day] + " " + moEn[bits[1] - 1] + " " + bits[2];
   }
 
   function torontoToday() {
@@ -1347,7 +1364,7 @@
       if (showDate && row.date) {
         var dateLine = document.createElement("span");
         dateLine.className = "res-date";
-        dateLine.textContent = row.date.slice(5);
+        dateLine.textContent = formatDateShort(row.date);
         timeCell.appendChild(dateLine);
       }
       var nameCell = cell("res-name", "");
@@ -1408,7 +1425,14 @@
     list.innerHTML = "";
     empty.hidden = rows.length > 0;
     empty.textContent = t("Aucune réservation pour ce filtre.", "No reservations for this filter.");
-    sortReservations(rows).forEach(function (row) {
+    var ordered = document.getElementById("filter-status").value === "pending"
+      ? rows.slice().sort(function (a, b) {
+          return String(a.date).localeCompare(String(b.date))
+            || String(a.time).localeCompare(String(b.time))
+            || String(a.name || "").localeCompare(String(b.name || ""));
+        })
+      : sortReservations(rows);
+    ordered.forEach(function (row) {
       var card = document.createElement("article");
       card.className = "admin-card " + statusClass(row.status) + (rowArrived(row) ? " is-arrived" : "") + (highlightIds[row.id] ? " is-new" : "");
       card.setAttribute("data-id", row.id);
@@ -1934,6 +1958,75 @@
     }
   }
 
+  // Pending across ALL dates, independent of the date filter,
+  // so a future-dated request is never hidden by "Aujourd'hui".
+  function countPendingAll(rows) {
+    return (rows || []).filter(function (row) { return row.status === "pending"; }).length;
+  }
+
+  function renderPendingBanner() {
+    var banner = document.getElementById("pending-banner");
+    if (!banner) return;
+    var count = pendingAllCount;
+    banner.hidden = !count;
+    if (!count) { banner.innerHTML = ""; return; }
+    banner.innerHTML = "";
+    var left = document.createElement("span");
+    left.textContent = "🪷 " + count + " " + t(count > 1 ? "réservations en attente" : "réservation en attente", count > 1 ? "pending reservations" : "pending reservation");
+    var sub = document.createElement("span");
+    sub.className = "pending-banner-sub";
+    sub.textContent = t("Toutes les dates — touchez pour voir", "All dates — tap to view");
+    left.appendChild(sub);
+    var badge = document.createElement("span");
+    badge.className = "pending-banner-count";
+    badge.textContent = String(count);
+    var arrow = document.createElement("span");
+    arrow.className = "pending-banner-arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = "›";
+    banner.appendChild(left);
+    banner.appendChild(badge);
+    banner.appendChild(arrow);
+    banner.setAttribute("aria-label", left.textContent);
+  }
+
+  function refreshPendingBanner(knownRows) {
+    if (panel.hidden) return;
+    if (knownRows) {
+      pendingAllCount = countPendingAll(knownRows);
+      renderPendingBanner();
+      return;
+    }
+    if (pendingFetchInFlight) return;
+    pendingFetchInFlight = true;
+    // status=pending if the Worker supports it; client-side filter either way,
+    // with a plain all-dates fallback if the param is rejected.
+    fetch("/api/reservations?status=pending", { credentials: "same-origin" })
+      .then(function (res) {
+        if (res.status === 401) { showLogin(); return null; }
+        if (!res.ok) return fetch("/api/reservations", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; });
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data) return;
+        pendingAllCount = countPendingAll(data.reservations || []);
+        renderPendingBanner();
+      })
+      .catch(function () {})
+      .then(function () { pendingFetchInFlight = false; });
+  }
+
+  function showAllPending() {
+    document.getElementById("filter-date").value = "";
+    document.getElementById("filter-status").value = "pending";
+    syncDateButtons();
+    syncKpiButtons();
+    knownIds = null;
+    load({ forceRender: true });
+    var target = document.querySelector(".admin-view-toggle");
+    if (target && target.scrollIntoView) target.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   function load(options) {
     options = options || {};
     if (panel.hidden) return;
@@ -1964,6 +2057,9 @@
           if (allowed.length) TABLES = allowed;
         }
         applyRows(data.reservations || [], options);
+        // No date filter => this response already covers all dates.
+        if (!date) refreshPendingBanner(data.reservations || []);
+        else refreshPendingBanner();
       })
       .catch(function () {})
       .then(function () {
@@ -2011,6 +2107,7 @@
     renderedFingerprint = rowsFingerprint(latestRows);
     dataEpoch += 1;
     renderCurrent();
+    refreshPendingBanner();
     var request = fetch("/api/reservations/" + row.id, {
       method: "PATCH",
       credentials: "same-origin",
@@ -2097,6 +2194,8 @@
   document.getElementById("date-today").addEventListener("click", function () { setDateFilter(torontoToday()); });
   document.getElementById("date-tomorrow").addEventListener("click", function () { setDateFilter(nextOpenDay(torontoToday())); });
   document.getElementById("date-all").addEventListener("click", function () { setDateFilter(""); });
+  var pendingBannerBtn = document.getElementById("pending-banner");
+  if (pendingBannerBtn) pendingBannerBtn.addEventListener("click", showAllPending);
   document.getElementById("filter-status").addEventListener("change", function () {
     syncKpiButtons();
     load({ forceRender: true });

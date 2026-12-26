@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Réservations">
 <link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/admin.css?v=20261226-table-list">
+<link rel="stylesheet" href="/admin.css?v=20261226-pending-banner">
 </head>
 <body class="admin-body">
 <header class="site-header scrolled">
@@ -49,6 +49,7 @@
       </div>
       <p class="admin-push-hint" id="push-hint" hidden></p>
     </div>
+    <button type="button" class="pending-banner" id="pending-banner" hidden></button>
     <button type="button" class="btn btn-primary admin-add" id="add-reservation"><span data-l="fr">+ Ajouter une réservation</span><span data-l="en">+ Add reservation</span></button>
     <section id="scan-panel" class="scan-panel" hidden>
       <h2><span data-l="fr">Réservations scannées</span><span data-l="en">Scanned reservations</span></h2>
@@ -166,6 +167,6 @@
     </div>
   </section>
 </main>
-<script src="/admin.js?v=20261226-table-list"></script>
+<script src="/admin.js?v=20261226-pending-banner"></script>
 </body>
 </html>
