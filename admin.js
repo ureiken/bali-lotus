@@ -2247,6 +2247,32 @@
       .replace(/[\u0300-\u036f]/g, "").replace(/['’`]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   }
 
+  /* Book times are written Quebec-style: 5h00, 6h30, 5h, 17h00, 5:00,
+     5pm... Dinner service, so bare 1-11 means PM (5h00 -> 17:00).
+     The vision model sometimes returns the written form verbatim;
+     normalize here so a valid time is never dropped. Invalid -> "". */
+  function scanNormalizeTime(raw) {
+    if (raw == null) return "";
+    var s = String(raw).trim().toLowerCase().replace(/\s+/g, "");
+    if (!s) return "";
+    var meridiem = "";
+    var m = s.match(/(a\.?m\.?|p\.?m\.?)$/);
+    if (m) { meridiem = m[1].charAt(0); s = s.slice(0, -m[1].length); }
+    var hour, minute;
+    m = s.match(/^(\d{1,2})(?:h|:|\.)(\d{1,2})?(?::\d{2})?$/);
+    if (m) { hour = parseInt(m[1], 10); minute = m[2] ? parseInt(m[2], 10) : 0; }
+    else if (/^\d{1,2}$/.test(s)) { hour = parseInt(s, 10); minute = 0; }
+    else if (/^\d{3,4}$/.test(s)) {
+      hour = parseInt(s.slice(0, -2), 10); minute = parseInt(s.slice(-2), 10);
+    } else return "";
+    if (minute > 59) return "";
+    if (meridiem === "a") { if (hour === 12) hour = 0; }
+    else if (meridiem === "p") { if (hour >= 1 && hour <= 11) hour += 12; }
+    else if (hour >= 1 && hour <= 11) hour += 12; /* dinner: 5h00 = 17:00 */
+    if (hour > 23) return "";
+    return (hour < 10 ? "0" : "") + hour + ":" + (minute < 10 ? "0" : "") + minute;
+  }
+
   function scanNormalizeRow(raw) {
     var tables = (Array.isArray(raw.tables) ? raw.tables : [])
       .map(function (x) { return String(x).trim().toLowerCase(); })
@@ -2255,7 +2281,7 @@
     return {
       name: String(raw.name || "").trim(),
       date: /^\d{4}-\d{2}-\d{2}$/.test(raw.date || "") ? raw.date : "",
-      time: /^\d{2}:\d{2}$/.test(raw.time || "") ? raw.time : "",
+      time: scanNormalizeTime(raw.time),
       party: Math.min(30, Math.max(1, parseInt(raw.party, 10) || 2)),
       phone: String(raw.phone || "").trim(),
       tables: tables,
