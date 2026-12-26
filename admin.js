@@ -2160,6 +2160,12 @@
   }
 
   function syncScan() {
+    /* setLang() runs on initial load before the scan state below
+       (scanRows / scanImportBtn, ~line 2141) has initialized; the
+       hoisted vars are still undefined then, so bail out. The
+       syncScan() call at the end of the scan section sets the
+       correct initial state once everything exists. */
+    if (!scanRows || !scanImportBtn) return;
     var n = scanRows.filter(function (r) { return r.checked && !r.done; }).length;
     if (scanPhase === "scanning") {
       scanImportBtn.textContent = t("Analyse en cours…", "Scanning…");
