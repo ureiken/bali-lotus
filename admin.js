@@ -944,24 +944,24 @@
       }
 
       addButton(t("Tables", "Tables"), "btn-ghost", function () {
+        clearPendingDelete();
         tablePickerId = tablePickerId === row.id ? "" : row.id;
         render(rows);
       });
       addButton(t("Modifier", "Edit"), "btn-ghost", function () {
+        clearPendingDelete();
         editingId = row.id;
         editCalYear = 0;
         editCalMonth = 0;
         render(rows);
       });
-      addButton(t("Confirmer", "Confirm"), "btn-primary", function () { updateStatusAndSms(row, "confirmed"); });
-      addButton(t("Refuser", "Decline"), "btn-ghost", function () { updateStatusAndSms(row, "cancelled"); });
+      addButton(t("Confirmer", "Confirm"), "btn-primary", function () { clearPendingDelete(); updateStatusAndSms(row, "confirmed"); });
+      addButton(t("Refuser", "Decline"), "btn-ghost", function () { clearPendingDelete(); updateStatusAndSms(row, "cancelled"); });
       if (phoneDigits(row.phone)) {
         addLink(t("Envoyer un SMS", "Send SMS"), smsHref(row));
         addLink(t("Appeler", "Call"), "tel:" + phoneDigits(row.phone));
       }
-      addButton(t("Supprimer", "Delete"), "btn-ghost danger", function () {
-        if (confirm(t("Supprimer cette réservation?", "Delete this reservation?"))) remove(row.id);
-      });
+      actions.appendChild(addDeleteButton(row));
 
       card.appendChild(title);
       card.appendChild(meta);
@@ -979,6 +979,53 @@
       var smsLink = list.querySelector('a[data-sms="1"]');
       if (smsLink) smsLink.focus();
     }
+  }
+
+  // Inline two-step delete confirmation. Avoids window.confirm(), which some
+  // embedded / home-screen / automated browsers suppress (returning false silently).
+  var pendingDeleteId = "";
+  var pendingDeleteTimer = 0;
+  var deleteInFlightId = "";
+
+  function clearPendingDelete() {
+    if (pendingDeleteTimer) clearTimeout(pendingDeleteTimer);
+    pendingDeleteTimer = 0;
+    pendingDeleteId = "";
+  }
+
+  function addDeleteButton(row) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    var confirming = pendingDeleteId === row.id;
+    var busy = deleteInFlightId === row.id;
+    btn.className = "btn btn-ghost danger" + (confirming ? " is-confirming" : "");
+    btn.setAttribute("data-delete-id", row.id);
+    btn.setAttribute("aria-pressed", confirming ? "true" : "false");
+    if (busy) {
+      btn.disabled = true;
+      btn.textContent = t("Suppression…", "Deleting…");
+    } else {
+      btn.textContent = confirming ? t("Confirmer ?", "Confirm?") : t("Supprimer", "Delete");
+    }
+    btn.addEventListener("click", function (event) {
+      event.preventDefault();
+      if (deleteInFlightId) return;
+      if (pendingDeleteId === row.id) {
+        clearPendingDelete();
+        remove(row.id);
+        return;
+      }
+      clearPendingDelete();
+      pendingDeleteId = row.id;
+      pendingDeleteTimer = setTimeout(function () {
+        pendingDeleteTimer = 0;
+        if (pendingDeleteId !== row.id) return;
+        pendingDeleteId = "";
+        if (!formBusy()) renderCurrent();
+      }, 5000);
+      renderCurrent();
+    });
+    return btn;
   }
 
   function showBanner(message) {
@@ -1456,8 +1503,25 @@
 
   function remove(id) {
     dataEpoch += 1;
-    fetch("/api/reservations/" + id, { method: "DELETE", credentials: "same-origin" })
-      .then(function () { load({ forceRender: true }); });
+    deleteInFlightId = id;
+    renderCurrent();
+    fetch("/api/reservations/" + encodeURIComponent(id), { method: "DELETE", credentials: "same-origin" })
+      .then(function (res) {
+        deleteInFlightId = "";
+        if (!res.ok) {
+          var err = new Error("delete");
+          err.status = res.status;
+          throw err;
+        }
+        showBanner("");
+        load({ forceRender: true });
+      })
+      .catch(function (err) {
+        deleteInFlightId = "";
+        var status = err && err.status ? " (" + err.status + ")" : "";
+        showBanner(t("La réservation n'a pas pu être supprimée.", "The reservation could not be deleted.") + status);
+        load({ forceRender: true });
+      });
   }
 
   function showLogin() {

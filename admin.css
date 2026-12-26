@@ -152,3 +152,5 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 .res-tables{font-weight:700;white-space:nowrap}
 .res-tables.is-unassigned{color:var(--pink-soft);background:rgba(239,90,166,.14);text-align:center;border-radius:8px}
 @media (min-width:560px){.res-table{font-size:15px}.res-name{max-width:none}.admin-view-toggle .btn{flex:0 0 auto}}
+.admin-actions .danger.is-confirming{background:var(--pink);border-color:var(--pink);color:#fff}
+.admin-actions .btn:disabled{opacity:.6;cursor:default}
