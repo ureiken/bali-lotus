@@ -200,11 +200,35 @@
     return date.toISOString().slice(0, 10);
   }
 
+  /*NEXT-OPEN-DAY-BEGIN*/
+  // Restaurant closed Monday/Tuesday: middle date button jumps to the next
+  // open day. Label is Demain/Tomorrow when that is literally tomorrow,
+  // otherwise the weekday name (e.g. Sunday -> Mercredi/Wednesday).
+  function nextOpenDay(todayStr) {
+    var date = addDays(todayStr, 1);
+    while (weekdayIndex(date) === 1 || weekdayIndex(date) === 2) date = addDays(date, 1);
+    return date;
+  }
+
+  function nextOpenDayInfo(todayStr) {
+    var date = nextOpenDay(todayStr);
+    if (date === addDays(todayStr, 1)) return { date: date, fr: "Demain", en: "Tomorrow" };
+    var fr = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
+    var en = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    var day = weekdayIndex(date);
+    return { date: date, fr: fr[day], en: en[day] };
+  }
+  /*NEXT-OPEN-DAY-END*/
+
   function syncDateButtons() {
     var value = document.getElementById("filter-date").value;
     var today = torontoToday();
+    var next = nextOpenDayInfo(today);
+    var nextBtn = document.getElementById("date-tomorrow");
+    nextBtn.querySelector('[data-l="fr"]').textContent = next.fr;
+    nextBtn.querySelector('[data-l="en"]').textContent = next.en;
     document.getElementById("date-today").setAttribute("aria-pressed", value === today ? "true" : "false");
-    document.getElementById("date-tomorrow").setAttribute("aria-pressed", value === addDays(today, 1) ? "true" : "false");
+    nextBtn.setAttribute("aria-pressed", value === next.date ? "true" : "false");
     document.getElementById("date-all").setAttribute("aria-pressed", value ? "false" : "true");
   }
 
@@ -1860,7 +1884,7 @@
     load({ forceRender: true });
   });
   document.getElementById("date-today").addEventListener("click", function () { setDateFilter(torontoToday()); });
-  document.getElementById("date-tomorrow").addEventListener("click", function () { setDateFilter(addDays(torontoToday(), 1)); });
+  document.getElementById("date-tomorrow").addEventListener("click", function () { setDateFilter(nextOpenDay(torontoToday())); });
   document.getElementById("date-all").addEventListener("click", function () { setDateFilter(""); });
   document.getElementById("filter-status").addEventListener("change", function () {
     syncKpiButtons();
