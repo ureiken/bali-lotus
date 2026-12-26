@@ -189,3 +189,22 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 .voice-live{margin:0;color:var(--muted);min-height:24px;font-size:18px}
 .voice-transcript{margin:0;padding:10px 12px;border:1px dashed var(--line-strong);border-radius:12px;color:var(--muted);font-size:14px}
 .voice-filled{outline:2px solid #9cc36b!important;outline-offset:2px}
+
+.admin-scan-btn{flex:0 1 auto;min-height:48px;white-space:nowrap}
+.scan-panel{display:grid;gap:12px;margin:0 0 24px;padding:16px;border:1px solid var(--line);border-radius:18px;background:var(--bg-2)}
+.scan-panel h2{margin:0;font-family:var(--serif);font-size:28px;font-weight:500}
+.scan-preview{max-width:100%;max-height:320px;border-radius:12px;object-fit:contain}
+.scan-status{margin:0;color:var(--muted)}
+.scan-rows{display:grid;gap:12px}
+.scan-row{border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:10px}
+.scan-row.is-low{border-color:rgba(224,107,107,.75);box-shadow:inset 3px 0 0 #e06b6b}
+.scan-row.is-done{opacity:.6}
+.scan-row-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;cursor:pointer}
+.scan-row-head input{width:26px;height:26px;accent-color:var(--pink)}
+.scan-badge{padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600}
+.scan-badge.is-low{background:rgba(224,107,107,.18);color:#f0a0a0}
+.scan-badge.is-dup{background:rgba(216,185,138,.18);color:#e9d3ad}
+.scan-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.scan-field{display:grid;gap:4px;color:var(--muted);font-size:13px}
+.scan-field input{min-height:44px;border-radius:10px;border:1px solid var(--line-strong);background:var(--bg);color:var(--ink);padding:8px 10px;font:inherit;min-width:0}
+.scan-result{margin:0;font-weight:600}

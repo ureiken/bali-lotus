@@ -40,6 +40,7 @@
     if (lastUpdatedAt) document.getElementById("admin-updated").textContent = updatedLabel();
     if (typeof syncPushState === "function") syncPushState();
     if (typeof syncVoice === "function") syncVoice();
+    if (typeof renderScanRows === "function" && scanRows.length) renderScanRows();
     if (!panel.hidden) load({ forceRender: true });
   }
 
@@ -1774,6 +1775,8 @@
   function formBusy() {
     var manual = document.getElementById("manual-form");
     if (manual && !manual.hidden) return true;
+    var scan = document.getElementById("scan-panel");
+    if (scan && !scan.hidden) return true;
     if (editingId) return true;
     if (tablePickerId) return true;
     var active = document.activeElement;
@@ -2116,6 +2119,299 @@
       showManualError(t("La réservation n'a pas pu être enregistrée.", "The reservation could not be saved."));
     });
   });
+
+  /* ---- Photo import: scan the reservation book (Van, 2026-12-26) ----
+     Staff snap a page -> POST /api/scan-reservations (vision AI on the
+     Worker, extraction only, photo never stored) -> editable review list
+     -> staff confirm -> created one by one via POST /api/admin/reservations.
+     Never auto-imports. Backend unavailable = FR/EN "coming soon" state. */
+  var scanRows = [];
+  var scanBusy = false;
+  var scanPanel = document.getElementById("scan-panel");
+  var scanStatusEl = document.getElementById("scan-status");
+  var scanRowsEl = document.getElementById("scan-rows");
+  var scanImportBtn = document.getElementById("scan-import");
+
+  function syncScan() {
+    var n = scanRows.filter(function (r) { return r.checked && !r.done; }).length;
+    scanImportBtn.textContent = t("Importer (" + n + ")", "Import (" + n + ")");
+    scanImportBtn.disabled = scanBusy || n === 0;
+    document.getElementById("scan-book").disabled = scanBusy;
+  }
+
+  function scanNormName(name) {
+    return String(name || "").toLowerCase().normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function scanNormalizeRow(raw) {
+    var tables = (Array.isArray(raw.tables) ? raw.tables : [])
+      .map(function (x) { return String(x).trim().toLowerCase(); })
+      .filter(function (x, i, a) { return TABLES.indexOf(x) !== -1 && a.indexOf(x) === i; });
+    var conf = typeof raw.confidence === "number" ? raw.confidence : 0.5;
+    return {
+      name: String(raw.name || "").trim(),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(raw.date || "") ? raw.date : "",
+      time: /^\d{2}:\d{2}$/.test(raw.time || "") ? raw.time : "",
+      party: Math.min(30, Math.max(1, parseInt(raw.party, 10) || 2)),
+      phone: String(raw.phone || "").trim(),
+      tables: tables,
+      notes: String(raw.notes || "").trim(),
+      confidence: Math.min(1, Math.max(0, conf)),
+      dup: false, done: false, result: "", checked: false,
+    };
+  }
+
+  function scanFlagDuplicates() {
+    var seen = {};
+    scanRows.forEach(function (r) {
+      var key = r.date + "|" + r.time + "|" + scanNormName(r.name);
+      if (r.name && seen[key]) r.dup = true;
+      seen[key] = true;
+    });
+    var dates = [];
+    scanRows.forEach(function (r) { if (r.date && dates.indexOf(r.date) === -1) dates.push(r.date); });
+    return Promise.all(dates.map(function (date) {
+      return fetch("/api/reservations?date=" + encodeURIComponent(date), { credentials: "same-origin" })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (data) {
+          (data && data.reservations || []).forEach(function (ex) {
+            scanRows.forEach(function (r) {
+              if (r.date === ex.date && r.time === ex.time &&
+                  scanNormName(r.name) && scanNormName(r.name) === scanNormName(ex.name)) r.dup = true;
+            });
+          });
+        }).catch(function () {});
+    }));
+  }
+
+  function scanField(row, key, labelFr, labelEn, type, attrs) {
+    var label = document.createElement("label");
+    label.className = "scan-field";
+    var span = document.createElement("span");
+    span.textContent = t(labelFr, labelEn);
+    var input = document.createElement("input");
+    input.type = type || "text";
+    if (attrs) Object.keys(attrs).forEach(function (k) { input.setAttribute(k, attrs[k]); });
+    input.value = key === "tables" ? row.tables.join(", ") : (row[key] == null ? "" : row[key]);
+    input.addEventListener("input", function () {
+      if (key === "tables") {
+        row.tables = input.value.split(/[,\s]+/).map(function (x) { return x.trim().toLowerCase(); })
+          .filter(function (x, i, a) { return TABLES.indexOf(x) !== -1 && a.indexOf(x) === i; });
+      } else if (key === "party") {
+        row.party = Math.min(30, Math.max(1, parseInt(input.value, 10) || 2));
+      } else {
+        row[key] = input.value.trim();
+      }
+    });
+    label.appendChild(span);
+    label.appendChild(input);
+    return label;
+  }
+
+  function renderScanRows() {
+    scanRowsEl.innerHTML = "";
+    scanRows.forEach(function (row) {
+      var card = document.createElement("div");
+      card.className = "scan-row" + (row.confidence < 0.7 ? " is-low" : "") + (row.done ? " is-done" : "");
+      var head = document.createElement("label");
+      head.className = "scan-row-head";
+      var box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = row.checked;
+      box.disabled = row.done;
+      box.addEventListener("change", function () { row.checked = box.checked; syncScan(); });
+      var title = document.createElement("strong");
+      title.textContent = row.name || t("(nom illisible)", "(unreadable name)");
+      head.appendChild(box);
+      head.appendChild(title);
+      if (row.confidence < 0.7) {
+        var badge = document.createElement("span");
+        badge.className = "scan-badge is-low";
+        badge.textContent = "⚠ " + t("À vérifier", "Check") + " · " + Math.round(row.confidence * 100) + " %";
+        head.appendChild(badge);
+      }
+      if (row.dup) {
+        var dup = document.createElement("span");
+        dup.className = "scan-badge is-dup";
+        dup.textContent = t("Déjà dans le système ?", "Already in system?");
+        head.appendChild(dup);
+      }
+      card.appendChild(head);
+      var grid = document.createElement("div");
+      grid.className = "scan-grid";
+      grid.appendChild(scanField(row, "name", "Nom", "Name"));
+      grid.appendChild(scanField(row, "date", "Date", "Date", "date"));
+      grid.appendChild(scanField(row, "time", "Heure", "Time", "time"));
+      grid.appendChild(scanField(row, "party", "Personnes", "Party", "number", { min: "1", max: "30" }));
+      grid.appendChild(scanField(row, "phone", "Téléphone", "Phone", "tel"));
+      grid.appendChild(scanField(row, "tables", "Tables", "Tables"));
+      grid.appendChild(scanField(row, "notes", "Notes", "Notes"));
+      card.appendChild(grid);
+      if (row.result) {
+        var res = document.createElement("p");
+        res.className = "scan-result";
+        res.textContent = row.result;
+        card.appendChild(res);
+      }
+      scanRowsEl.appendChild(card);
+    });
+    syncScan();
+  }
+
+  function scanDownscale(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.naturalWidth * scale);
+        canvas.height = Math.round(img.naturalHeight * scale);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("image")); };
+      img.src = url;
+    });
+  }
+
+  function scanUnavailable() {
+    scanStatusEl.textContent = t(
+      "Le scan n'est pas encore disponible. Réessayez plus tard ou entrez les réservations manuellement.",
+      "Scanning is not available yet. Try again later or enter reservations manually.");
+  }
+
+  function handleScanFile(file) {
+    if (!file || scanBusy) return;
+    scanBusy = true;
+    scanRows = [];
+    scanPanel.hidden = false;
+    scanRowsEl.innerHTML = "";
+    scanStatusEl.textContent = t("Lecture de la photo…", "Reading photo…");
+    syncScan();
+    scanPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+    scanDownscale(file).then(function (dataUrl) {
+      var preview = document.getElementById("scan-preview");
+      preview.src = dataUrl;
+      preview.hidden = false;
+      return fetch("/api/scan-reservations", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ image: dataUrl }),
+      });
+    }).then(function (res) {
+      if (res.status === 401) { showLogin(); throw new Error("auth"); }
+      if (res.status === 404 || res.status === 501 || res.status === 503) {
+        scanUnavailable();
+        return null;
+      }
+      return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+    }).then(function (result) {
+      if (!result) return;
+      if (!result.ok) {
+        if (result.data && result.data.error === "scan_unavailable") { scanUnavailable(); return; }
+        scanStatusEl.textContent = apiErrorMessage(result.data,
+          "La photo n'a pas pu être lue. Réessayez avec une photo plus nette.",
+          "The photo could not be read. Try again with a clearer photo.");
+        return;
+      }
+      scanRows = (result.data.rows || []).map(scanNormalizeRow);
+      if (!scanRows.length) {
+        scanStatusEl.textContent = t(
+          "Aucune réservation trouvée sur la photo. Réessayez de plus près, bien éclairé.",
+          "No reservations found in the photo. Try closer, with good light.");
+        return;
+      }
+      return scanFlagDuplicates().then(function () {
+        scanRows.forEach(function (r) {
+          r.checked = r.confidence >= 0.7 && !r.dup && !!r.name && !!r.date && !!r.time;
+        });
+        scanStatusEl.textContent = t(
+          scanRows.length + " réservation(s) trouvée(s). Vérifiez chaque ligne, puis importez. Rien n'est enregistré automatiquement.",
+          scanRows.length + " reservation(s) found. Check each row, then import. Nothing is saved automatically.");
+        renderScanRows();
+      });
+    }).catch(function (err) {
+      if (err && err.message !== "auth") {
+        scanStatusEl.textContent = t(
+          "La photo n'a pas pu être lue. Réessayez avec une photo plus nette.",
+          "The photo could not be read. Try again with a clearer photo.");
+      }
+    }).then(function () {
+      scanBusy = false;
+      syncScan();
+    });
+  }
+
+  function importScanRows() {
+    var queue = scanRows.filter(function (r) { return r.checked && !r.done; });
+    if (!queue.length || scanBusy) return;
+    scanBusy = true;
+    syncScan();
+    var chain = Promise.resolve();
+    queue.forEach(function (row) {
+      chain = chain.then(function () {
+        if (!row.name || !row.date || !row.time) {
+          row.result = "✕ " + t("Nom, date et heure requis.", "Name, date and time required.");
+          renderScanRows();
+          return;
+        }
+        return fetch("/api/admin/reservations", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            date: row.date, time: row.time, partySize: row.party, name: row.name,
+            phone: row.phone, notes: row.notes, status: "confirmed", tables: row.tables,
+          }),
+        }).then(function (res) {
+          return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+        }).then(function (result) {
+          if (result.ok) {
+            row.done = true;
+            row.checked = false;
+            row.result = "✓ " + t("Importée", "Imported");
+          } else {
+            row.result = "✕ " + apiErrorMessage(result.data,
+              "Échec de l'import.", "Import failed.");
+          }
+          renderScanRows();
+        }).catch(function () {
+          row.result = "✕ " + t("Échec de l'import.", "Import failed.");
+          renderScanRows();
+        });
+      });
+    });
+    chain.then(function () {
+      scanBusy = false;
+      var okCount = scanRows.filter(function (r) { return r.done; }).length;
+      scanStatusEl.textContent = t(
+        okCount + " réservation(s) importée(s).",
+        okCount + " reservation(s) imported.");
+      dataEpoch += 1;
+      load({ forceRender: true });
+      syncScan();
+    });
+  }
+
+  document.getElementById("scan-book").addEventListener("click", function () {
+    document.getElementById("scan-file").click();
+  });
+  document.getElementById("scan-file").addEventListener("change", function (e) {
+    handleScanFile(e.target.files && e.target.files[0]);
+    e.target.value = "";
+  });
+  document.getElementById("scan-cancel").addEventListener("click", function () {
+    scanPanel.hidden = true;
+    scanRows = [];
+    scanRowsEl.innerHTML = "";
+    document.getElementById("scan-preview").hidden = true;
+  });
+  scanImportBtn.addEventListener("click", importScanRows);
+  syncScan();
 
   /* ---- Web Push notifications (PWA) ---- */
   var pushBox = document.getElementById("admin-push");
