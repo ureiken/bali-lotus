@@ -448,9 +448,16 @@
       var d = new Date(Date.UTC(b[0], b[1] - 1, b[2] + n));
       return d.toISOString().slice(0, 10);
     }
-    var words = {un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,onze:11,douze:12,treize:13,quatorze:14,quinze:15,seize:16,"dix-sept":17,"dix-huit":18,"dix-neuf":19,vingt:20,one:1,two:2,three:3,four:4,five:5,six_:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12};
-    function num(v) { v = String(v).trim(); return /^\d+$/.test(v) ? Number(v) : (words[v] || words[v + "_"] || 0); }
-    var numPat = "(\\d{1,2}|dix-sept|dix-huit|dix-neuf|quatorze|quinze|seize|treize|douze|onze|quatre|trois|deux|cinq|sept|huit|neuf|vingt|dix|une|un|twelve|eleven|seven|eight|three|four|five|nine|ten|two|one|six)";
+    var words = {zero:0,un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,onze:11,douze:12,treize:13,quatorze:14,quinze:15,seize:16,"dix-sept":17,"dix-huit":18,"dix-neuf":19,vingt:20,trente:30,one:1,two:2,three:3,four:4,five:5,six_:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,twenty:20,thirty:30};
+    function num(v) {
+      v = String(v).trim().toLowerCase();
+      if (/^\d+$/.test(v)) return Number(v);
+      var parts = v.split(/[\s\-]+/).filter(function (x) { return x && x !== "et"; });
+      if (parts[0] === "vingt" && parts.length > 1) return 20 + (words[parts[1]] || 0);
+      if (parts[0] === "trente" && parts.length > 1) return 30 + (words[parts[1]] || 0);
+      return words[v] || words[v + "_"] || 0;
+    }
+    var numPat = "(vingt\\s+et\\s+(?:un|une)|vingt[\\s\\-](?:deux|trois|quatre|cinq|six|sept|huit|neuf)|trente|\\d{1,2}|dix-sept|dix-huit|dix-neuf|quatorze|quinze|seize|treize|douze|onze|quatre|trois|deux|cinq|sept|huit|neuf|vingt|dix|une|un|thirty|twenty|twelve|eleven|seven|eight|three|four|five|nine|ten|two|one|six)";
     var m;
     // Notes: everything after "note:" / "notes"
     m = s.match(/\bnotes?\s*[:\-]?\s+(.+)$/);
@@ -463,14 +470,25 @@
       if (digits.length === 11 && digits.charAt(0) === "1") digits = digits.slice(1);
       if (digits.length === 10) { out.phone = digits; blank(m); }
     }
-    // Tables: "table 12", "tables 4a et 4b", "table 4 a"
-    m = s.match(new RegExp("\\btables?\\s+((?:\\d{1,2}\\s*[ab]?\\s*(?:,|et|and|\\+)?\\s*)+)"));
+    // Phone spoken digit by digit: "quatre un huit cinq cinq cinq ..."
+    if (!out.phone) {
+      m = s.match(/(?:\b(?:telephone|phone)\s+)?((?:zero|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|\d)(?:[\s\-]+(?:zero|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|\d)){9})\b/);
+      if (m) {
+        out.phone = m[1].split(/[\s\-]+/).map(function (tok) { return /^\d$/.test(tok) ? tok : String(words[tok]); }).join("");
+        blank(m);
+      }
+    }
+    // Tables: "table 12", "tables 4a et 4b", "table 4 a", "table douze"
+    var tableItem = numPat + "\\s*([ab])?";
+    m = s.match(new RegExp("\\btables?\\s+(" + tableItem + "(?:\\s*(?:,|et|and|\\+)\\s*" + tableItem + ")*)"));
     if (m) {
-      var found = m[1].match(/\d{1,2}\s*[ab]?/g) || [];
-      found.forEach(function (x) {
-        var id = x.replace(/\s+/g, "");
+      var itemRe = new RegExp(tableItem, "g");
+      var im;
+      while ((im = itemRe.exec(m[1])) !== null) {
+        var id = String(num(im[1])) + (im[2] || "");
         if (tables.indexOf(id) !== -1 && out.tables.indexOf(id) === -1) out.tables.push(id);
-      });
+        if (itemRe.lastIndex === im.index) itemRe.lastIndex++;
+      }
       out.tables.sort(function (a, b) { return tables.indexOf(a) - tables.indexOf(b); });
       blank(m);
     }
@@ -491,11 +509,13 @@
         out.date = iso; blank(m);
       } else {
         var weekdays = {dimanche:0,sunday:0,lundi:1,monday:1,mardi:2,tuesday:2,mercredi:3,wednesday:3,jeudi:4,thursday:4,vendredi:5,friday:5,samedi:6,saturday:6};
-        m = s.match(new RegExp("\\b(" + Object.keys(weekdays).join("|") + ")\\b"));
+        m = s.match(new RegExp("\\b(?:next\\s+)?(" + Object.keys(weekdays).join("|") + ")(\\s+prochaine?)?\\b"));
         if (m) {
           var tb = today.split("-").map(Number);
           var dow = new Date(Date.UTC(tb[0], tb[1] - 1, tb[2])).getUTCDay();
-          out.date = addDays(today, (weekdays[m[1]] - dow + 7) % 7);
+          var delta = (weekdays[m[1]] - dow + 7) % 7;
+          if ((m[2] || /^next\s/.test(m[0])) && delta === 0) delta = 7; // "samedi prochain" on a Saturday = next week
+          out.date = addDays(today, delta);
           blank(m);
         }
       }
@@ -503,19 +523,26 @@
     }
     // Party size
     m = s.match(new RegExp("\\b" + numPat + "\\s*(?:personnes?|people|persons?|guests?|pers\\.?|convives?)\\b")) ||
-        s.match(/\b(?:pour|for|party of|groupe de)\s+(\d{1,2})\b(?!\s*(?:h\b|:|am|pm))/);
+        s.match(new RegExp("\\b(?:pour|for|party of|groupe de)\\s+" + numPat + "\\b(?!\\s*(?:h\\b|heures?\\b|:|am|pm))"));
     if (m) { var p = num(m[1]); if (p >= 1 && p <= 30) out.partySize = p; blank(m); }
-    // Time: 19h, 19 h 30, dix-neuf heures, 7pm, 7:30, 19:30
-    m = s.match(new RegExp("\\b" + numPat + "\\s*(?:h|heures?)\\s*(\\d{2})?\\b")) ||
+    // Time: 19h, 19 h 30, dix-neuf heures trente, sept heures et demie,
+    // six heures du soir, huit heures moins quart, 7pm, 7:30, 19:30
+    m = s.match(new RegExp("\\b" + numPat + "\\s*(?:h|heures?)\\s*(et\\s+demie?|et\\s+quart|moins\\s+quart|moins\\s+vingt|moins\\s+dix|quarante[\\s\\-]cinq|trente|quinze|vingt|\\d{2})?\\b(\\s+du\\s+soir)?")) ||
         s.match(/\b(\d{1,2}):(\d{2})\s*(am|pm)?\b/) ||
         s.match(/\b(\d{1,2})\s*(am|pm)\b/);
     if (m) {
       var hour = num(m[1]);
-      var min = m[2] && /^\d{2}$/.test(m[2]) ? Number(m[2]) : 0;
+      var minWord = (m[2] || "").toLowerCase().replace(/[\s\-]+/g, " ");
+      var minMap = {"et demie":30,"et demi":30,"et quart":15,"trente":30,"quinze":15,"vingt":20,"quarante cinq":45};
+      var min = /^\d{2}$/.test(minWord) ? Number(minWord) : (minMap[minWord] || 0);
+      if (minWord.indexOf("moins") === 0) { // "huit heures moins quart" = 19:45
+        min = 60 - (minWord === "moins quart" ? 15 : minWord === "moins vingt" ? 20 : 10);
+        hour -= 1;
+      }
       var ap = ((m[3] || m[2] || "").toLowerCase() === "am" || (m[3] || m[2] || "").toLowerCase() === "pm") ? (m[3] || m[2]).toLowerCase() : "";
       if (ap === "pm" && hour < 12) hour += 12;
       else if (ap === "am" && hour === 12) hour = 0;
-      else if (!ap && hour >= 5 && hour <= 11) hour += 12; // dinner service
+      else if (!ap && hour >= 5 && hour <= 11) hour += 12; // dinner service (incl. "du soir")
       if (hour >= 0 && hour <= 23 && min <= 59) {
         out.time = String(hour).padStart(2, "0") + ":" + String(min).padStart(2, "0");
       }
@@ -524,7 +551,7 @@
     // Name: speech recognition returns lowercase, so don't rely on capitals.
     // Explicit markers first ("au nom de X", "c'est X", "nom: X", "pour X"),
     // else whatever alphabetic words remain once parsed fields/filler are gone.
-    var filler = {reservation:1,reservations:1,pour:1,for:1,table:1,tables:1,note:1,notes:1,personne:1,personnes:1,people:1,person:1,persons:1,guest:1,guests:1,convive:1,convives:1,pers:1,a:1,at:1,le:1,la:1,les:1,the:1,de:1,du:1,des:1,et:1,and:1,ce:1,soir:1,tonight:1,today:1,tomorrow:1,demain:1,telephone:1,phone:1,heure:1,heures:1,h:1,am:1,pm:1,nom:1,name:1,est:1,is:1,je:1,veux:1,voudrais:1,aimerais:1,bonjour:1,merci:1,svp:1,please:1,groupe:1,party:1,of:1,au:1,aux:1,en:1,sur:1,dimanche:1,lundi:1,mardi:2,mercredi:1,jeudi:1,vendredi:1,samedi:1,sunday:1,monday:1,tuesday:1,wednesday:1,thursday:1,friday:1,saturday:1,janvier:1,fevrier:1,mars:1,avril:1,mai:1,juin:1,juillet:1,aout:1,septembre:1,octobre:1,novembre:1,decembre:1,january:1,february:1,march:1,april:1,may:1,june:1,july:1,august:1,september:1,october:1,november:1,december:1};
+    var filler = {reservation:1,reservations:1,pour:1,for:1,table:1,tables:1,note:1,notes:1,personne:1,personnes:1,people:1,person:1,persons:1,guest:1,guests:1,convive:1,convives:1,pers:1,a:1,at:1,le:1,la:1,les:1,the:1,de:1,du:1,des:1,et:1,and:1,ce:1,soir:1,tonight:1,today:1,tomorrow:1,demain:1,telephone:1,phone:1,heure:1,heures:1,h:1,am:1,pm:1,nom:1,name:1,est:1,is:1,je:1,veux:1,voudrais:1,aimerais:1,bonjour:1,merci:1,svp:1,please:1,groupe:1,party:1,of:1,au:1,aux:1,en:1,sur:1,prochain:1,prochaine:1,next:1,quart:1,demie:1,demi:1,moins:1,zero:1,trente:1,dimanche:1,lundi:1,mardi:2,mercredi:1,jeudi:1,vendredi:1,samedi:1,sunday:1,monday:1,tuesday:1,wednesday:1,thursday:1,friday:1,saturday:1,janvier:1,fevrier:1,mars:1,avril:1,mai:1,juin:1,juillet:1,aout:1,septembre:1,octobre:1,novembre:1,decembre:1,january:1,february:1,march:1,april:1,may:1,june:1,july:1,august:1,september:1,october:1,november:1,december:1};
     function isFiller(w) {
       return !!filler[w] || !!words[w] || /^aujourd/.test(w) || /^apres/.test(w) || /\d/.test(w);
     }
@@ -535,13 +562,22 @@
         }).join("'");
       }).join("-");
     }
+    // Common QC surname mis-hearings; applied to the last name token only.
+    // Ambiguous ones (gagnant, boulanger, roi) need a first name before them.
+    var surnames = {tremble:"Tremblay",trembler:"Tremblay",tremblay:"Tremblay",gagnon:"Gagnon",cote:"Côté",coter:"Côté",cotes:"Côté",roy:"Roy",bouchard:"Bouchard",fortin:"Fortin",ouellette:"Ouellette",ouellet:"Ouellette",pelletier:"Pelletier",belanger:"Bélanger",morin:"Morin",lavoie:"Lavoie",bergeron:"Bergeron",proulx:"Proulx",prou:"Proulx",proux:"Proulx",simard:"Simard",couture:"Couture",grenier:"Grenier",thibault:"Thibault",tibault:"Thibault",thibeault:"Thibault",charbonneau:"Charbonneau"};
+    var surnamesAmbiguous = {gagnant:"Gagnon",boulanger:"Bélanger",roi:"Roy"};
     function nameFrom(str) {
       var parts = String(str).replace(/[,.;:!?()]+/g, " ").trim().split(/\s+/).filter(Boolean);
-      var kept = [];
+      var kept = [], keptLow = [];
       for (var i = 0; i < parts.length && kept.length < 3; i++) {
         var low = parts[i].toLowerCase().split("").map(function (c) { return accent[c] || c; }).join("");
         if (!/^[a-z][a-z'\-]*$/.test(low) || isFiller(low)) break;
-        kept.push(titleCase(parts[i]));
+        kept.push(titleCase(parts[i])); keptLow.push(low);
+      }
+      if (kept.length) {
+        var last = keptLow[keptLow.length - 1];
+        if (surnames[last]) kept[kept.length - 1] = surnames[last];
+        else if (kept.length >= 2 && surnamesAmbiguous[last]) kept[kept.length - 1] = surnamesAmbiguous[last];
       }
       return kept.join(" ");
     }
