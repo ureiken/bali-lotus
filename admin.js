@@ -44,6 +44,7 @@
     if (typeof syncVoice === "function") syncVoice();
     if (typeof syncScan === "function") syncScan();
     if (typeof syncHistory === "function") syncHistory();
+    if (typeof syncClosures === "function") syncClosures();
     if (typeof renderPendingBanner === "function") renderPendingBanner();
     if (typeof renderScanRows === "function" && scanRows && scanRows.length) renderScanRows();
     if (!panel.hidden) load({ forceRender: true });
@@ -401,6 +402,10 @@
         btn.disabled = true;
         btn.classList.add("is-closed");
         btn.setAttribute("aria-disabled", "true");
+      } else if (typeof isBlockedDate === "function" && isBlockedDate(dateStr)) {
+        // Blocked for online bookings; staff may still book manually.
+        btn.classList.add("is-blocked");
+        btn.title = t("Date bloquée en ligne — réservation manuelle possible", "Blocked online — manual reservation still possible");
       }
       btn.setAttribute("aria-pressed", selected === dateStr ? "true" : "false");
       btn.addEventListener("click", function (event) {
@@ -414,6 +419,7 @@
     calendar.appendChild(head);
     calendar.appendChild(week);
     calendar.appendChild(grid);
+    if (typeof syncManualBlockedWarn === "function") syncManualBlockedWarn();
   }
 
   function openManualForm() {
@@ -2164,6 +2170,7 @@
     knownIds = null;
     renderedFingerprint = "";
     load({ forceRender: true });
+    if (typeof loadClosures === "function") loadClosures();
     startPolling();
   }
 
@@ -3046,6 +3053,168 @@
   if (historyQ) historyQ.addEventListener("keydown", function (event) {
     if (event.key === "Enter") { event.preventDefault(); loadHistory(); }
   });
+
+
+  /* Fermetures / blocked dates (Van 2026-12-26). Admin blocks a date
+     (equipment failure, exceptional closure): online bookings refused
+     server-side by the Worker; manual staff bookings warn but allow.
+     Backend (Grok): GET /api/blocked-dates (public, guestMessage only),
+     GET/POST /api/admin/blocked-dates, DELETE /api/admin/blocked-dates/:date.
+     Graceful "bientôt disponible" until live. State at end + guards for
+     init-order (setLang runs before this section executes). */
+  var blockedRows = null; // [{date, reason, guestMessage}] admin view
+  function closuresEl(id) { return document.getElementById(id); }
+  function isBlockedDate(dateStr) {
+    return !!(blockedRows && blockedRows.some(function (r) { return r.date === dateStr; }));
+  }
+  function syncClosures() { if (blockedRows) renderClosures(); syncManualBlockedWarn(); }
+  function syncManualBlockedWarn() {
+    var warn = closuresEl("manual-blocked-warn");
+    if (!warn) return;
+    var dateEl = document.getElementById("manual-date");
+    var date = dateEl ? dateEl.value : "";
+    var show = !!(date && isBlockedDate(date));
+    warn.hidden = !show;
+    warn.textContent = show ? t(
+      "⚠ Date bloquée (fermeture) : les réservations en ligne sont refusées ce jour-là. Vous pouvez quand même enregistrer cette réservation manuelle.",
+      "⚠ Blocked date (closure): online reservations are refused that day. You can still save this manual reservation.") : "";
+  }
+  function closuresUnavailable() {
+    var st = closuresEl("closures-status");
+    if (st) st.textContent = t("Fermetures bientôt disponibles.", "Closures coming soon.");
+  }
+  function formatClosureDate(dateStr) {
+    var bits = String(dateStr).split("-").map(Number);
+    return new Intl.DateTimeFormat(lang() === "fr" ? "fr-CA" : "en-CA",
+      { timeZone: "America/Toronto", weekday: "long", year: "numeric", month: "long", day: "numeric" })
+      .format(new Date(Date.UTC(bits[0], bits[1] - 1, bits[2], 17)));
+  }
+  function loadClosures() {
+    fetch("/api/admin/blocked-dates", { credentials: "same-origin" })
+      .then(function (res) {
+        if (res.status === 401) { showLogin(); return null; }
+        if (!res.ok) { closuresUnavailable(); return null; }
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data) return;
+        blockedRows = (data.blockedDates || data.dates || data.rows || []).map(function (r) {
+          return typeof r === "string" ? { date: r, reason: "", guestMessage: "" }
+            : { date: r.date, reason: r.reason || "", guestMessage: r.guestMessage || r.guest_message || "" };
+        }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+        var st = closuresEl("closures-status");
+        if (st) st.textContent = "";
+        renderClosures();
+        renderManualCalendar();
+      })
+      .catch(closuresUnavailable);
+  }
+  function renderClosures() {
+    var box = closuresEl("closures-list");
+    if (!box || !blockedRows) return;
+    box.innerHTML = "";
+    var upcoming = blockedRows.filter(function (r) { return r.date >= torontoToday(); });
+    if (!upcoming.length) {
+      var p = document.createElement("p");
+      p.className = "history-meta";
+      p.textContent = t("Aucune date bloquée à venir.", "No upcoming blocked dates.");
+      box.appendChild(p);
+      return;
+    }
+    upcoming.forEach(function (row) {
+      var el = document.createElement("div");
+      el.className = "history-row closure-row";
+      var title = document.createElement("strong");
+      title.textContent = "🚫 " + formatClosureDate(row.date);
+      el.appendChild(title);
+      var bits = [];
+      if (row.reason) bits.push(t("Raison : ", "Reason: ") + row.reason);
+      if (row.guestMessage) bits.push(t("Message clients : ", "Guest message: ") + row.guestMessage);
+      if (bits.length) {
+        var meta = document.createElement("span");
+        meta.className = "history-meta";
+        meta.textContent = bits.join(" · ");
+        el.appendChild(meta);
+      }
+      var remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "btn btn-ghost history-restore";
+      remove.textContent = t("Débloquer", "Unblock");
+      remove.addEventListener("click", function () {
+        if (!window.confirm(t("Débloquer le ", "Unblock ") + formatClosureDate(row.date) + t(" ? Les réservations en ligne seront de nouveau possibles.", "? Online reservations will be possible again."))) return;
+        remove.disabled = true;
+        fetch("/api/admin/blocked-dates/" + encodeURIComponent(row.date),
+          { method: "DELETE", credentials: "same-origin" })
+          .then(function (res) { if (!res.ok) throw new Error("unblock"); })
+          .then(function () { showBanner(t("Date débloquée.", "Date unblocked.")); loadClosures(); })
+          .catch(function () { remove.disabled = false; closuresUnavailable(); });
+      });
+      el.appendChild(remove);
+      box.appendChild(el);
+    });
+  }
+  function addClosure() {
+    var dateEl = closuresEl("closure-date");
+    var date = dateEl ? dateEl.value : "";
+    var st = closuresEl("closures-status");
+    if (!date) { if (st) st.textContent = t("Choisissez une date.", "Choose a date."); return; }
+    if (date < torontoToday()) { if (st) st.textContent = t("Cette date est déjà passée.", "That date has already passed."); return; }
+    if (isBlockedDate(date)) { if (st) st.textContent = t("Cette date est déjà bloquée.", "That date is already blocked."); return; }
+    var btn = closuresEl("closure-add");
+    if (btn) btn.disabled = true;
+    // Warn (don't auto-cancel) if reservations already exist that day.
+    fetch("/api/reservations?date=" + encodeURIComponent(date), { credentials: "same-origin" })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .catch(function () { return null; })
+      .then(function (data) {
+        var rows = data ? (data.reservations || data.rows || []) : [];
+        var active = rows.filter(function (r) { return r.status !== "cancelled" && !r.deleted_at && !r.deletedAt; });
+        if (active.length && !window.confirm(
+          active.length + t(" réservation(s) déjà ce jour-là. Bloquer quand même ? Elles ne seront pas annulées automatiquement.",
+            " reservation(s) already that day. Block anyway? They will not be cancelled automatically."))) {
+          if (btn) btn.disabled = false;
+          return null;
+        }
+        return fetch("/api/admin/blocked-dates", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            date: date,
+            reason: (closuresEl("closure-reason") || {}).value ? closuresEl("closure-reason").value.trim() : "",
+            guestMessage: (closuresEl("closure-guest") || {}).value ? closuresEl("closure-guest").value.trim() : "",
+          }),
+        });
+      })
+      .then(function (res) {
+        if (!res) return;
+        if (!res.ok) throw new Error("block");
+        showBanner(t("Date bloquée : réservations en ligne refusées ce jour-là.", "Date blocked: online reservations refused that day."));
+        if (dateEl) dateEl.value = "";
+        var r = closuresEl("closure-reason"); if (r) r.value = "";
+        var g = closuresEl("closure-guest"); if (g) g.value = "";
+        loadClosures();
+      })
+      .catch(closuresUnavailable)
+      .then(function () { if (btn) btn.disabled = false; });
+  }
+  var closuresToggle = closuresEl("closures-toggle");
+  if (closuresToggle) closuresToggle.addEventListener("click", function () {
+    var panelEl = closuresEl("closures-panel");
+    if (!panelEl) return;
+    if (!panelEl.hidden) {
+      panelEl.hidden = true;
+      closuresToggle.setAttribute("aria-expanded", "false");
+      return;
+    }
+    panelEl.hidden = false;
+    closuresToggle.setAttribute("aria-expanded", "true");
+    var dateEl = closuresEl("closure-date");
+    if (dateEl) { dateEl.min = torontoToday(); if (!dateEl.value) dateEl.value = torontoToday(); }
+    panelEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    loadClosures();
+  });
+  var closureAdd = closuresEl("closure-add");
+  if (closureAdd) closureAdd.addEventListener("click", addClosure);
 
   fetch("/api/staff/session", { credentials: "same-origin" })
     .then(function (res) { return res.json(); })
