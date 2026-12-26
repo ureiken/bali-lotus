@@ -8,7 +8,7 @@
 <link rel="icon" href="/assets/lotus.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/admin.css?v=20261226-tables2">
+<link rel="stylesheet" href="/admin.css?v=20261226-tableview">
 </head>
 <body class="admin-body">
 <header class="site-header scrolled">
@@ -112,9 +112,14 @@
     <p id="admin-toast" class="admin-toast" role="status" hidden></p>
     <p id="admin-banner" class="admin-banner" role="status" hidden></p>
     <p id="admin-empty" class="closed-note" hidden></p>
+    <div class="admin-view-toggle" role="group" aria-label="Affichage / View">
+      <button type="button" class="btn btn-ghost" id="view-cards" aria-pressed="true"><span data-l="fr">Cartes</span><span data-l="en">Cards</span></button>
+      <button type="button" class="btn btn-ghost" id="view-table" aria-pressed="false"><span data-l="fr">Tableau</span><span data-l="en">Table</span></button>
+    </div>
+    <div id="admin-tableview" class="admin-tableview" hidden></div>
     <div id="admin-list" class="admin-list"></div>
   </section>
 </main>
-<script src="/admin.js?v=20261226-tables2"></script>
+<script src="/admin.js?v=20261226-tableview"></script>
 </body>
 </html>

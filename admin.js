@@ -15,6 +15,9 @@
   var loginForm = document.getElementById("staff-login");
   var panel = document.getElementById("staff-panel");
   var list = document.getElementById("admin-list");
+  var tableView = document.getElementById("admin-tableview");
+  var viewMode = "cards";
+  try { viewMode = localStorage.getItem("bl-admin-view") === "table" ? "table" : "cards"; } catch (e) {}
   var empty = document.getElementById("admin-empty");
   var loginError = document.getElementById("login-error");
 
@@ -28,6 +31,7 @@
     });
     try { localStorage.setItem("bl-lang", next); } catch (e) {}
     syncStatusFilter();
+    syncViewToggle();
     syncKpiButtons();
     syncManualStatus();
     fillManualTimes();
@@ -148,6 +152,11 @@
   document.querySelectorAll("[data-lang]").forEach(function (btn) {
     btn.addEventListener("click", function () { setLang(btn.getAttribute("data-lang")); });
   });
+  var viewCardsBtn = document.getElementById("view-cards");
+  var viewTableBtn = document.getElementById("view-table");
+  if (viewCardsBtn) viewCardsBtn.addEventListener("click", function () { setViewMode("cards"); });
+  if (viewTableBtn) viewTableBtn.addEventListener("click", function () { setViewMode("table"); });
+  syncViewToggle();
 
   function formatTime(hhmm) {
     var h = Number(hhmm.slice(0, 2));
@@ -744,11 +753,118 @@
     return wrap;
   }
 
+
+  function syncViewToggle() {
+    var cardsBtn = document.getElementById("view-cards");
+    var tableBtn = document.getElementById("view-table");
+    if (cardsBtn) cardsBtn.setAttribute("aria-pressed", viewMode === "cards" ? "true" : "false");
+    if (tableBtn) tableBtn.setAttribute("aria-pressed", viewMode === "table" ? "true" : "false");
+    var toggle = document.querySelector(".admin-view-toggle");
+    if (toggle) toggle.setAttribute("aria-label", t("Affichage", "View"));
+  }
+  function setViewMode(next) {
+    viewMode = next === "table" ? "table" : "cards";
+    try { localStorage.setItem("bl-admin-view", viewMode); } catch (e) {}
+    syncViewToggle();
+    renderCurrent();
+  }
+  function openCard(rowId) {
+    viewMode = "cards";
+    try { localStorage.setItem("bl-admin-view", viewMode); } catch (e) {}
+    syncViewToggle();
+    highlightIds[rowId] = true;
+    renderCurrent();
+    var card = list.querySelector('[data-id="' + CSS.escape(String(rowId)) + '"]');
+    if (card) {
+      card.scrollIntoView({ behavior: "smooth", block: "start" });
+      setTimeout(function () { delete highlightIds[rowId]; card.classList.remove("is-new"); }, 2000);
+    }
+  }
+  function renderTableView(rows) {
+    tableView.innerHTML = "";
+    var sorted = rows.slice().sort(function (a, b) {
+      return String(a.date).localeCompare(String(b.date))
+        || String(a.time).localeCompare(String(b.time))
+        || String(a.name || "").localeCompare(String(b.name || ""))
+        || createdMs(a) - createdMs(b);
+    });
+    var showDate = !document.getElementById("filter-date").value;
+    var table = document.createElement("table");
+    table.className = "res-table";
+    var thead = document.createElement("thead");
+    var headRow = document.createElement("tr");
+    [t("Heure", "Time"), t("Nom", "Name"), t("Pers.", "Guests"), t("Tables", "Tables"), t("Tél.", "Phone")].forEach(function (label) {
+      var th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = label;
+      headRow.appendChild(th);
+    });
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+    var tbody = document.createElement("tbody");
+    sorted.forEach(function (row) {
+      var tr = document.createElement("tr");
+      tr.className = "res-row " + statusClass(row.status) + (highlightIds[row.id] ? " is-new" : "");
+      tr.setAttribute("data-id", row.id);
+      tr.setAttribute("tabindex", "0");
+      tr.setAttribute("role", "button");
+      tr.setAttribute("aria-label", (row.name || "") + " · " + formatTime(row.time) + " · " + statusLabel(row.status));
+      function cell(className, text) {
+        var td = document.createElement("td");
+        td.className = className;
+        td.textContent = text;
+        tr.appendChild(td);
+        return td;
+      }
+      var timeCell = cell("res-time", "");
+      var dot = document.createElement("span");
+      dot.className = "status-dot " + statusClass(row.status);
+      dot.title = statusLabel(row.status);
+      timeCell.appendChild(dot);
+      timeCell.appendChild(document.createTextNode(formatTime(row.time)));
+      if (showDate && row.date) {
+        var dateLine = document.createElement("span");
+        dateLine.className = "res-date";
+        dateLine.textContent = row.date.slice(5);
+        timeCell.appendChild(dateLine);
+      }
+      cell("res-name", row.name || "");
+      cell("res-party", String(row.partySize == null ? "" : row.partySize));
+      var tables = rowTables(row);
+      var tablesCell = cell("res-tables" + (tables.length ? "" : " is-unassigned"),
+        tables.length ? tables.join(", ") + (rowWarnings(row).length ? " ⚠" : "") : "—");
+      if (!tables.length) tablesCell.title = t("Aucune table assignée", "No table assigned");
+      var phoneCell = cell("res-phone", row.phone ? formatPhone(row.phone) : "—");
+      if (row.phone) phoneCell.title = formatPhone(row.phone);
+      tr.addEventListener("click", function () { openCard(row.id); });
+      tr.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openCard(row.id); }
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    tableView.appendChild(table);
+  }
+
   function renderCurrent() {
     var status = document.getElementById("filter-status").value;
     renderSummary(latestRows);
     syncKpiButtons();
-    render(status ? latestRows.filter(function (row) { return row.status === status; }) : latestRows);
+    var visible = status ? latestRows.filter(function (row) { return row.status === status; }) : latestRows;
+    syncViewToggle();
+    if (viewMode === "table") {
+      list.innerHTML = "";
+      list.hidden = true;
+      tableView.hidden = false;
+      empty.hidden = visible.length > 0;
+      empty.textContent = t("Aucune réservation pour ce filtre.", "No reservations for this filter.");
+      renderTableView(visible);
+    } else {
+      tableView.innerHTML = "";
+      tableView.hidden = true;
+      list.hidden = false;
+      render(visible);
+    }
   }
 
   function render(rows) {
