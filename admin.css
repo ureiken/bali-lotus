@@ -179,12 +179,12 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 
 .admin-add-row{display:flex;gap:8px;margin:0 0 18px}
 .admin-add-row .admin-add{flex:1 1 auto;margin:0;min-width:0}
-.admin-dictate{flex:0 0 auto;min-height:48px;padding:0 16px}
+.admin-dictate{width:100%;min-height:52px;padding:0 16px;font-size:15px}
 .admin-dictate.is-listening{background:#b91c1c;color:#fff;border-color:#b91c1c;animation:voice-pulse 1.2s ease-in-out infinite}
 .admin-dictate:disabled{opacity:.45;cursor:not-allowed}
 @keyframes voice-pulse{50%{opacity:.65}}
-.voice-hint{margin:-10px 0 18px;color:var(--muted);font-size:14px}
-.voice-panel{display:grid;gap:10px;margin:0 0 18px;padding:16px;border:1px solid var(--line-strong);border-radius:18px;background:var(--bg-2)}
+.voice-hint{margin:0;color:var(--muted);font-size:14px}
+.voice-panel{display:grid;gap:10px;margin:0;padding:16px;border:1px solid var(--line-strong);border-radius:18px;background:var(--bg-2)}
 .voice-status{margin:0;color:var(--ink);font-weight:600}
 .voice-live{margin:0;color:var(--muted);min-height:24px;font-size:18px}
 .voice-transcript{margin:0;padding:10px 12px;border:1px dashed var(--line-strong);border-radius:12px;color:var(--muted);font-size:14px}

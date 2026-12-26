@@ -389,6 +389,8 @@
     document.getElementById("manual-status").value = "confirmed";
     document.getElementById("manual-error").hidden = true;
     document.getElementById("voice-transcript").hidden = true;
+    document.getElementById("voice-panel").hidden = true;
+    if (typeof syncVoice === "function") syncVoice();
     renderManualTables([]);
     syncManualStatus();
     form.hidden = false;
@@ -396,6 +398,7 @@
   }
 
   function closeManualForm() {
+    if (typeof stopVoice === "function") stopVoice();
     document.getElementById("manual-form").hidden = true;
     document.getElementById("manual-error").hidden = true;
     flushDeferredRender();
@@ -564,7 +567,7 @@
     el.addEventListener("click", clear, { once: true });
   }
   function applyVoiceResult(parsed) {
-    openManualForm();
+    document.getElementById("manual-form").hidden = false;
     var transcript = document.getElementById("voice-transcript");
     transcript.hidden = false;
     transcript.textContent = "🎙️ « " + parsed.transcript + " » — " +

@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Réservations">
 <link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/admin.css?v=20261226-close-bottom">
+<link rel="stylesheet" href="/admin.css?v=20261226-dictate-in-form">
 </head>
 <body class="admin-body">
 <header class="site-header scrolled">
@@ -51,16 +51,16 @@
     </div>
     <div class="admin-add-row">
       <button type="button" class="btn btn-primary admin-add" id="add-reservation"><span data-l="fr">+ Ajouter une réservation</span><span data-l="en">+ Add reservation</span></button>
-      <button type="button" class="btn btn-ghost admin-dictate" id="voice-dictate" aria-pressed="false">🎙️ <span data-l="fr">Dicter</span><span data-l="en">Dictate</span></button>
-    </div>
-    <p class="voice-hint" id="voice-hint" hidden></p>
-    <div class="voice-panel" id="voice-panel" hidden>
-      <p class="voice-status" id="voice-status" role="status"></p>
-      <p class="voice-live" id="voice-live"></p>
-      <button type="button" class="btn btn-primary" id="voice-stop"><span data-l="fr">Arrêter</span><span data-l="en">Stop</span></button>
     </div>
     <form id="manual-form" class="manual-form" hidden>
       <h2><span data-l="fr">Nouvelle réservation</span><span data-l="en">New reservation</span></h2>
+      <button type="button" class="btn btn-ghost admin-dictate" id="voice-dictate" aria-pressed="false">🎙️ <span data-l="fr">Dicter la réservation</span><span data-l="en">Dictate reservation</span></button>
+      <p class="voice-hint" id="voice-hint" hidden></p>
+      <div class="voice-panel" id="voice-panel" hidden>
+        <p class="voice-status" id="voice-status" role="status"></p>
+        <p class="voice-live" id="voice-live"></p>
+        <button type="button" class="btn btn-primary" id="voice-stop"><span data-l="fr">Arrêter</span><span data-l="en">Stop</span></button>
+      </div>
       <p class="voice-transcript" id="voice-transcript" hidden></p>
       <div class="manual-date-block">
         <p class="manual-date-label"><span data-l="fr">Date</span><span data-l="en">Date</span></p>
@@ -143,6 +143,6 @@
     </div>
   </section>
 </main>
-<script src="/admin.js?v=20261226-close-bottom"></script>
+<script src="/admin.js?v=20261226-dictate-in-form"></script>
 </body>
 </html>
