@@ -131,6 +131,8 @@
   var manualCalYear = 0;
   var manualCalMonth = 0;
   var editingId = "";
+  var tablePickerId = "";
+  var TABLES = ["1","2","3","4a","4b","5a","5b","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26"];
   var editCalYear = 0;
   var editCalMonth = 0;
   var MANUAL_HOLIDAYS = { "2026-12-23": true, "2026-12-24": true, "2026-12-25": true };
@@ -494,6 +496,174 @@
     link.remove();
   }
 
+
+  function rowTables(row) {
+    var raw = row && row.tables;
+    var arr = [];
+    if (Array.isArray(raw)) arr = raw;
+    else if (typeof raw === "string" && raw.trim()) {
+      try { var parsed = JSON.parse(raw); if (Array.isArray(parsed)) arr = parsed; } catch (e) {}
+      if (!arr.length) arr = raw.split(/[,\s]+/);
+    }
+    var seen = {};
+    return arr.map(function (x) { return String(x).trim(); }).filter(function (x) {
+      if (TABLES.indexOf(x) === -1 || seen[x]) return false;
+      seen[x] = true; return true;
+    }).sort(function (a, b) { return TABLES.indexOf(a) - TABLES.indexOf(b); });
+  }
+  function tablesLabel(row) {
+    var tables = rowTables(row);
+    if (!tables.length) return t("Tables : aucune", "Tables: none");
+    return t("Tables : ", "Tables: ") + tables.join(", ");
+  }
+  function timeMinutes(hhmm) {
+    var bits = String(hhmm || "").split(":").map(Number);
+    return (bits[0] || 0) * 60 + (bits[1] || 0);
+  }
+  // Soft warning only: same table, same date, overlapping seating window (~2h).
+  // Tables are reusable across the 2 seatings (first out ~8pm), never block.
+  function tableConflicts(row, selected) {
+    var start = timeMinutes(row.time);
+    var conflicts = [];
+    latestRows.forEach(function (other) {
+      if (!other || other.id === row.id || other.date !== row.date) return;
+      if (other.status === "cancelled") return;
+      var otherStart = timeMinutes(other.time);
+      if (Math.abs(otherStart - start) >= 120) return;
+      rowTables(other).forEach(function (table) {
+        if (selected.indexOf(table) !== -1 && conflicts.indexOf(table) === -1) conflicts.push(table);
+      });
+    });
+    return conflicts.sort(function (a, b) { return TABLES.indexOf(a) - TABLES.indexOf(b); });
+  }
+  function buildTablePicker(row) {
+    var wrap = document.createElement("div");
+    wrap.className = "table-picker";
+    var selected = rowTables(row).slice();
+    var head = document.createElement("p");
+    head.className = "table-picker-title";
+    head.textContent = t("Assigner des tables (facultatif)", "Assign tables (optional)");
+    var hint = document.createElement("p");
+    hint.className = "table-picker-hint";
+    hint.textContent = t("Touchez une ou plusieurs tables, puis Enregistrer. Une même table peut servir aux 2 services.", "Tap one or more tables, then Save. The same table can be reused for both seatings.");
+    var grid = document.createElement("div");
+    grid.className = "table-grid";
+    grid.setAttribute("role", "group");
+    grid.setAttribute("aria-label", t("Tables", "Tables"));
+    var warning = document.createElement("p");
+    warning.className = "table-warning";
+    warning.setAttribute("role", "status");
+    var error = document.createElement("p");
+    error.className = "res-error table-error";
+    error.hidden = true;
+    function refreshWarning() {
+      var conflicts = tableConflicts(row, selected);
+      warning.hidden = !conflicts.length;
+      warning.textContent = conflicts.length
+        ? t("⚠ Table(s) " + conflicts.join(", ") + " déjà assignée(s) à une heure qui se chevauche ce soir-là. Vous pouvez quand même enregistrer.", "⚠ Table(s) " + conflicts.join(", ") + " already assigned at an overlapping time that evening. You can still save.")
+        : "";
+    }
+    TABLES.forEach(function (table) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "table-btn";
+      btn.textContent = table;
+      btn.setAttribute("aria-pressed", selected.indexOf(table) !== -1 ? "true" : "false");
+      btn.addEventListener("click", function () {
+        var i = selected.indexOf(table);
+        if (i === -1) selected.push(table); else selected.splice(i, 1);
+        selected.sort(function (a, b) { return TABLES.indexOf(a) - TABLES.indexOf(b); });
+        btn.setAttribute("aria-pressed", selected.indexOf(table) !== -1 ? "true" : "false");
+        refreshWarning();
+      });
+      grid.appendChild(btn);
+    });
+    var actions = document.createElement("div");
+    actions.className = "manual-actions table-actions";
+    var save = document.createElement("button");
+    save.type = "button";
+    save.className = "btn btn-primary";
+    save.textContent = t("Enregistrer les tables", "Save tables");
+    var clear = document.createElement("button");
+    clear.type = "button";
+    clear.className = "btn btn-ghost";
+    clear.textContent = t("Tout effacer", "Clear");
+    clear.addEventListener("click", function () {
+      selected = [];
+      grid.querySelectorAll(".table-btn").forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
+      refreshWarning();
+    });
+    var cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "btn btn-ghost";
+    cancel.textContent = t("Annuler", "Cancel");
+    cancel.addEventListener("click", function () {
+      tablePickerId = "";
+      pendingRender = false;
+      renderedFingerprint = rowsFingerprint(latestRows);
+      renderCurrent();
+    });
+    save.addEventListener("click", function () {
+      save.disabled = true;
+      error.hidden = true;
+      fetch("/api/reservations/" + row.id, {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ tables: selected }),
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) { return { ok: res.ok, data: data }; });
+      }).then(function (result) {
+        if (!result.ok) {
+          save.disabled = false;
+          var msg = result.data && result.data.message;
+          error.hidden = false;
+          error.textContent = (msg && msg[lang()]) || t("Les tables n'ont pas pu être enregistrées. Le reste de l'admin fonctionne normalement.", "Tables could not be saved. The rest of admin still works normally.");
+          showBanner(error.textContent);
+          return;
+        }
+        // If backend ignores tables, returned row won't match: warn, don't pretend.
+        var savedRow = result.data && (result.data.reservation || result.data);
+        if (savedRow && typeof savedRow === "object" && "tables" in savedRow) {
+          var savedTables = rowTables(savedRow);
+          if (JSON.stringify(savedTables) !== JSON.stringify(selected)) {
+            save.disabled = false;
+            error.hidden = false;
+            error.textContent = t("Le serveur n'a pas conservé les tables (fonction pas encore activée côté serveur).", "The server did not keep the tables (backend not enabled yet).");
+            showBanner(error.textContent);
+            load({ forceRender: true });
+            return;
+          }
+        }
+        tablePickerId = "";
+        dataEpoch += 1;
+        latestRows = latestRows.map(function (item) {
+          return item.id === row.id ? Object.assign({}, item, { tables: selected.slice() }) : item;
+        });
+        renderedFingerprint = rowsFingerprint(latestRows);
+        showBanner(t("Tables enregistrées : ", "Tables saved: ") + (selected.length ? selected.join(", ") : t("aucune", "none")));
+        renderCurrent();
+        load({ forceRender: true });
+      }).catch(function () {
+        save.disabled = false;
+        error.hidden = false;
+        error.textContent = t("Les tables n'ont pas pu être enregistrées. Le reste de l'admin fonctionne normalement.", "Tables could not be saved. The rest of admin still works normally.");
+        showBanner(error.textContent);
+      });
+    });
+    actions.appendChild(save);
+    actions.appendChild(clear);
+    actions.appendChild(cancel);
+    refreshWarning();
+    wrap.appendChild(head);
+    wrap.appendChild(hint);
+    wrap.appendChild(grid);
+    wrap.appendChild(warning);
+    wrap.appendChild(error);
+    wrap.appendChild(actions);
+    return wrap;
+  }
+
   function renderCurrent() {
     var status = document.getElementById("filter-status").value;
     renderSummary(latestRows);
@@ -514,6 +684,9 @@
       var meta = document.createElement("p");
       meta.className = "admin-meta";
       meta.textContent = row.date + " · " + formatTime(row.time) + " · " + row.partySize + (row.phone ? " · " + formatPhone(row.phone) : "") + (row.notes ? " · " + row.notes : "");
+      var tablesLine = document.createElement("p");
+      tablesLine.className = "admin-tables" + (rowTables(row).length ? " has-tables" : "");
+      tablesLine.textContent = tablesLabel(row);
       var submitted = document.createElement("p");
       submitted.className = "admin-submitted";
       submitted.textContent = submittedLabel(row);
@@ -549,6 +722,10 @@
         actions.appendChild(a);
       }
 
+      addButton(t("Tables", "Tables"), "btn-ghost", function () {
+        tablePickerId = tablePickerId === row.id ? "" : row.id;
+        render(rows);
+      });
       addButton(t("Modifier", "Edit"), "btn-ghost", function () {
         editingId = row.id;
         editCalYear = 0;
@@ -567,9 +744,11 @@
 
       card.appendChild(title);
       card.appendChild(meta);
+      card.appendChild(tablesLine);
       card.appendChild(submitted);
       card.appendChild(badges);
       card.appendChild(actions);
+      if (tablePickerId === row.id) card.appendChild(buildTablePicker(row));
       if (editingId === row.id) card.appendChild(buildEditForm(row));
       list.appendChild(card);
     });
@@ -857,7 +1036,7 @@
     return JSON.stringify(rows.slice().sort(function (a, b) {
       return String(a.id).localeCompare(String(b.id));
     }).map(function (row) {
-      return [row.id, row.status, row.date, row.time, row.partySize, row.name, row.phone, row.notes, row.source, row.confirmationCode, row.createdAt];
+      return [row.id, row.status, row.date, row.time, row.partySize, row.name, row.phone, row.notes, row.source, row.confirmationCode, row.createdAt, rowTables(row)];
     }));
   }
 
@@ -865,6 +1044,7 @@
     var manual = document.getElementById("manual-form");
     if (manual && !manual.hidden) return true;
     if (editingId) return true;
+    if (tablePickerId) return true;
     var active = document.activeElement;
     if (!active || !active.closest) return false;
     var editForm = active.closest(".edit-form");

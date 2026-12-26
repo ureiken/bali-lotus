@@ -110,3 +110,15 @@ button.btn-ghost{background:transparent;color:var(--ink)}
   .kpi-card{padding:16px 12px}
   .kpi-guests{font-size:40px}
 }
+.admin-tables{margin:8px 0 0;color:var(--muted);font-size:16px}
+.admin-tables.has-tables{color:var(--ink);font-weight:600}
+.table-picker{margin-top:16px;padding-top:16px;border-top:1px solid var(--line);display:grid;gap:10px}
+.table-picker-title{margin:0;font-family:var(--serif);font-size:22px}
+.table-picker-hint{margin:0;color:var(--muted);font-size:14px;line-height:1.4}
+.table-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.table-btn{min-height:56px;border-radius:14px;border:1px solid var(--line-strong);background:var(--bg);color:var(--ink);font:inherit;font-size:18px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.table-btn[aria-pressed="true"]{background:var(--pink);border-color:var(--pink);color:#fff}
+.table-btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.table-warning{margin:0;padding:10px 12px;border:1px solid rgba(216,185,138,.7);border-radius:12px;background:rgba(216,185,138,.12);color:var(--ink);font-size:14px;line-height:1.4}
+.table-actions .btn{min-height:52px;flex:1 1 auto}
+@media (min-width:560px){.table-grid{grid-template-columns:repeat(7,minmax(0,1fr))}}
