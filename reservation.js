@@ -207,9 +207,9 @@
     }).format(date);
   }
 
-  function addOneCalendarMonth(dateStr) {
+  function addCalendarMonths(dateStr, months) {
     var bits = dateStr.split("-").map(Number);
-    var targetIndex = bits[1]; // next month, 0-based
+    var targetIndex = bits[1] - 1 + months; // target month, 0-based
     var year = bits[0] + Math.floor(targetIndex / 12);
     var month = (targetIndex % 12) + 1;
     var lastDay = new Date(Date.UTC(year, month, 0, 17)).getUTCDate();
@@ -217,9 +217,9 @@
     return year + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
   }
 
-  // Public online booking window: up to 1 calendar month ahead (America/Toronto), inclusive.
+  // Public online booking window: up to 2 calendar months ahead (America/Toronto), inclusive.
   function maxOnlineDate() {
-    return addOneCalendarMonth(torontoToday());
+    return addCalendarMonths(torontoToday(), 2);
   }
 
   function addDays(dateStr, days) {
@@ -397,8 +397,8 @@
     if (reason === "weekly_closed") return t("Fermé le lundi et le mardi.", "Closed Mondays & Tuesdays.");
     if (reason === "past") return t("Cette date est déjà passée.", "That date has already passed.");
     if (reason === "too_far_ahead") return t(
-      "Les réservations en ligne se font au maximum 1 mois à l'avance. Pour une date plus éloignée, veuillez appeler le 418 656-6667.",
-      "Online reservations can be made up to 1 month in advance. For a later date, please call 418 656-6667."
+      "Les réservations en ligne se font au maximum 2 mois à l'avance. Pour une date plus éloignée, veuillez appeler le 418 656-6667.",
+      "Online reservations can be made up to 2 months in advance. For a later date, please call 418 656-6667."
     );
     if (reason === "same_day_cutoff") return t(
       "Les réservations en ligne pour ce soir ferment à 17 h 00. Pour une table ce soir, veuillez appeler au 418 656-6667.",

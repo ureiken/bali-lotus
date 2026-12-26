@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="styles.css?v=20261225-gift">
 <link rel="stylesheet" href="takeout.css">
 <link rel="stylesheet" href="consent.css">
-<link rel="stylesheet" href="reservation.css?v=20261226-blocked-dates">
+<link rel="stylesheet" href="reservation.css?v=20261226-two-months">
 <script src="site-config.js?v=20261225-turnstile"></script>
 <script>/* Commande en ligne : visible seulement si takeoutEnabled vaut true / online takeout shown only when takeoutEnabled is true */if(window.BL_CONFIG&&window.BL_CONFIG.takeoutEnabled===true)document.documentElement.classList.add("takeout-on");</script>
 <!-- Google Analytics (G-LJ3X86DPNV) : chargé par consent.js seulement après consentement (Loi 25) / loaded by consent.js only after consent (Law 25) -->
@@ -280,7 +280,7 @@
             <div class="cal" id="res-calendar" role="group" aria-labelledby="date-label"></div>
             <p class="cutoff-note" id="cutoff-note" role="status" hidden></p>
             <p class="field-error" id="res-date-error" role="alert" hidden></p>
-            <p class="cal-legend"><span data-l="fr">Les jours fermés sont grisés et ne peuvent pas être choisis. Les réservations en ligne se font au maximum 1 mois à l'avance.</span><span data-l="en">Closed days are greyed out and cannot be selected. Online reservations can be made up to 1 month in advance.</span></p>
+            <p class="cal-legend"><span data-l="fr">Les jours fermés sont grisés et ne peuvent pas être choisis. Les réservations en ligne se font au maximum 2 mois à l'avance.</span><span data-l="en">Closed days are greyed out and cannot be selected. Online reservations can be made up to 2 months in advance.</span></p>
           </div>
           <div class="res-block slot-block">
             <p class="res-label"><span data-l="fr">Heure</span><span data-l="en">Time</span></p>
@@ -474,6 +474,6 @@
 <script src="takeout.js"></script>
 <script src="consent.js?v=20261225-turnstile"></script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
-<script src="reservation.js?v=20261226-blocked-dates"></script>
+<script src="reservation.js?v=20261226-two-months"></script>
 </body>
 </html>
