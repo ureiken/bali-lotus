@@ -94,6 +94,12 @@
     var a = t.closest("a[href]");
     if (!a) return;
     var href = a.getAttribute("href") || "";
+    if (href === "#reservation" || href === "#reserver") {
+      var loc = a.closest(".hero") ? "hero" : a.closest(".site-footer") ? "footer" :
+        a.closest("header, nav") ? "nav" : a.closest("#visite") ? "visit" : "other";
+      track("click_reserve", { location: loc });
+      return;
+    }
     if (/^tel:/i.test(href)) { track("click_call", { location: callLocation(a) }); return; }
     if (/(google\.[a-z.]+\/maps|maps\.google\.|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(href)) { track("click_directions", { location: a.closest("#visite") ? "visit" : "other" }); return; }
     if (/facebook\.com|fb\.com|fb\.me/i.test(href)) { track("click_facebook", { location: a.closest(".site-footer") ? "footer" : "other" }); return; }
