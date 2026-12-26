@@ -38,6 +38,7 @@
     renderManualCalendar();
     if (manualTables) renderManualTables(manualTables.getSelected());
     if (lastUpdatedAt) document.getElementById("admin-updated").textContent = updatedLabel();
+    if (typeof syncPushState === "function") syncPushState();
     if (!panel.hidden) load({ forceRender: true });
   }
 
@@ -1667,42 +1668,45 @@
 
   /* ---- Web Push notifications (PWA) ---- */
   var pushBox = document.getElementById("admin-push");
-  var pushBtn = document.getElementById("push-btn");
+  var pushToggle = document.getElementById("push-toggle");
+  var pushLabel = document.getElementById("push-label");
+  var pushStateEl = document.getElementById("push-state");
   var pushHint = document.getElementById("push-hint");
   var pushSupported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  var pushState = "off";
 
-  function setPushState(state) {
-    if (!pushBox) return;
+  function syncPushState() {
+    if (!pushBox || !pushToggle) return;
     pushBox.hidden = false;
+    pushLabel.textContent = "🔔 " + t("Notifications", "Notifications");
+    pushToggle.setAttribute("aria-label", t("Notifications", "Notifications"));
+    pushToggle.setAttribute("aria-checked", pushState === "on" ? "true" : "false");
+    pushToggle.disabled = pushState !== "on" && pushState !== "off";
     pushHint.hidden = true;
-    pushBtn.disabled = false;
-    if (state === "on") {
-      pushBtn.textContent = t("🔔 Notifications activées", "🔔 Notifications on");
-      pushBtn.disabled = true;
-    } else if (state === "denied") {
-      pushBtn.textContent = t("🔕 Notifications refusées", "🔕 Notifications blocked");
-      pushBtn.disabled = true;
+    if (pushState === "on") {
+      pushStateEl.textContent = t("Activées", "On");
+    } else if (pushState === "denied") {
+      pushStateEl.textContent = t("Refusées", "Blocked");
       pushHint.hidden = false;
       pushHint.textContent = t(
         "Autorisez les notifications dans les réglages du téléphone pour les recevoir.",
         "Allow notifications in your phone settings to receive them.");
-    } else if (state === "unsupported") {
-      pushBtn.textContent = t("🔔 Activer les notifications", "🔔 Enable notifications");
-      pushBtn.disabled = true;
+    } else if (pushState === "unsupported") {
+      pushStateEl.textContent = t("Non supportées", "Not supported");
       pushHint.hidden = false;
       pushHint.textContent = t(
         "Sur iPhone : ajoutez cette page à l'écran d'accueil (iOS 16.4 ou plus), puis ouvrez-la depuis l'icône.",
         "On iPhone: add this page to your Home Screen (iOS 16.4+), then open it from the icon.");
-    } else if (state === "unavailable") {
-      pushBtn.textContent = t("🔔 Notifications bientôt disponibles", "🔔 Notifications coming soon");
-      pushBtn.disabled = true;
-    } else if (state === "busy") {
-      pushBtn.textContent = t("Activation…", "Enabling…");
-      pushBtn.disabled = true;
+    } else if (pushState === "unavailable") {
+      pushStateEl.textContent = t("Bientôt disponibles", "Coming soon");
+    } else if (pushState === "busy") {
+      pushStateEl.textContent = t("Un instant…", "Working…");
     } else {
-      pushBtn.textContent = t("🔔 Activer les notifications", "🔔 Enable notifications");
+      pushStateEl.textContent = t("Désactivées", "Off");
     }
   }
+
+  function setPushState(state) { pushState = state; syncPushState(); }
 
   function urlBase64ToUint8Array(base64String) {
     var padding = "=".repeat((4 - base64String.length % 4) % 4);
@@ -1719,42 +1723,69 @@
     navigator.serviceWorker.ready.then(function (reg) {
       return reg.pushManager.getSubscription();
     }).then(function (sub) {
-      setPushState(sub && Notification.permission === "granted" ? "on" : "off");
+      if (sub && Notification.permission === "granted") { setPushState("on"); return null; }
+      // Not subscribed: probe backend so toggle shows "Coming soon" until Grok's endpoints are live.
+      return fetch("/api/push/vapid-public-key", { credentials: "same-origin" })
+        .then(function (res) { setPushState(res.ok ? "off" : "unavailable"); })
+        .catch(function () { setPushState("unavailable"); });
+    }).catch(function () { setPushState("unavailable"); });
+  }
+
+  function enablePush() {
+    setPushState("busy");
+    Notification.requestPermission().then(function (permission) {
+      if (permission !== "granted") {
+        setPushState(permission === "denied" ? "denied" : "off");
+        return null;
+      }
+      return fetch("/api/push/vapid-public-key", { credentials: "same-origin" })
+        .then(function (res) { if (!res.ok) throw new Error("no-key"); return res.json(); })
+        .then(function (data) {
+          var key = data && (data.publicKey || data.vapidPublicKey);
+          if (!key) throw new Error("no-key");
+          return navigator.serviceWorker.ready.then(function (reg) {
+            return reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: urlBase64ToUint8Array(key)
+            });
+          });
+        })
+        .then(function (subscription) {
+          return fetch("/api/push/subscribe", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ subscription: subscription.toJSON() })
+          }).then(function (res) { if (!res.ok) throw new Error("subscribe-failed"); });
+        })
+        .then(function () { setPushState("on"); })
+        .catch(function () { setPushState("unavailable"); });
     }).catch(function () { setPushState("off"); });
   }
 
-  if (pushBtn) {
-    pushBtn.addEventListener("click", function () {
+  function disablePush() {
+    setPushState("busy");
+    navigator.serviceWorker.ready.then(function (reg) {
+      return reg.pushManager.getSubscription();
+    }).then(function (sub) {
+      if (!sub) return null;
+      var endpoint = sub.endpoint;
+      // Best effort: tell backend, ignore failure (endpoint may not support DELETE yet).
+      return fetch("/api/push/subscribe", {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ endpoint: endpoint, subscription: sub.toJSON() })
+      }).catch(function () {}).then(function () { return sub.unsubscribe(); });
+    }).then(function () { setPushState("off"); })
+      .catch(function () { refreshPushState(); });
+  }
+
+  if (pushToggle) {
+    pushToggle.addEventListener("click", function () {
       if (!pushSupported) { setPushState("unsupported"); return; }
-      setPushState("busy");
-      Notification.requestPermission().then(function (permission) {
-        if (permission !== "granted") {
-          setPushState(permission === "denied" ? "denied" : "off");
-          return null;
-        }
-        return fetch("/api/push/vapid-public-key", { credentials: "same-origin" })
-          .then(function (res) { if (!res.ok) throw new Error("no-key"); return res.json(); })
-          .then(function (data) {
-            var key = data && (data.publicKey || data.vapidPublicKey);
-            if (!key) throw new Error("no-key");
-            return navigator.serviceWorker.ready.then(function (reg) {
-              return reg.pushManager.subscribe({
-                userVisibleOnly: true,
-                applicationServerKey: urlBase64ToUint8Array(key)
-              });
-            });
-          })
-          .then(function (subscription) {
-            return fetch("/api/push/subscribe", {
-              method: "POST",
-              credentials: "same-origin",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ subscription: subscription.toJSON() })
-            }).then(function (res) { if (!res.ok) throw new Error("subscribe-failed"); });
-          })
-          .then(function () { setPushState("on"); })
-          .catch(function () { setPushState("unavailable"); });
-      }).catch(function () { setPushState("off"); });
+      if (pushState === "on") disablePush();
+      else if (pushState === "off") enablePush();
     });
   }
 
