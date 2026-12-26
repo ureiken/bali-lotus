@@ -1010,7 +1010,7 @@
     });
     return conflicts.sort(function (a, b) { return TABLES.indexOf(a) - TABLES.indexOf(b); });
   }
-  function buildTablePicker(row) {
+  function buildTablePicker(row, onDone) {
     var wrap = document.createElement("div");
     wrap.className = "table-picker";
     var warning = document.createElement("p");
@@ -1048,6 +1048,7 @@
       tablePickerId = "";
       pendingRender = false;
       renderedFingerprint = rowsFingerprint(latestRows);
+      if (onDone) onDone();
       renderCurrent();
     });
     save.addEventListener("click", function () {
@@ -1094,6 +1095,7 @@
           });
         });
         renderedFingerprint = rowsFingerprint(latestRows);
+        if (onDone) onDone();
         var warn = savedRow ? warningsText(savedRow) : "";
         showBanner(t("Tables enregistrées : ", "Tables saved: ")
           + (selected.length ? selected.join(", ") : t("aucune", "none"))
@@ -1118,6 +1120,48 @@
     return wrap;
   }
 
+
+  // Quick table assignment from Tableau (Van, 2026-12-26): tap the Tables
+  // cell (pink dash when unassigned) -> bottom sheet, no need to open card.
+  var quickTablesOpen = false;
+  function closeQuickTables() {
+    var old = document.getElementById("quick-tables-overlay");
+    if (old) old.remove();
+    quickTablesOpen = false;
+    document.body.classList.remove("quick-tables-lock");
+  }
+  function openQuickTables(row) {
+    closeQuickTables();
+    quickTablesOpen = true;
+    var overlay = document.createElement("div");
+    overlay.id = "quick-tables-overlay";
+    overlay.className = "quick-tables-overlay";
+    var sheet = document.createElement("div");
+    sheet.className = "quick-tables-sheet";
+    sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-modal", "true");
+    var title = document.createElement("h2");
+    title.className = "quick-tables-title";
+    title.textContent = (row.name || "") + " · " + formatTime(row.time)
+      + " · " + row.partySize + " " + t("pers.", "guests");
+    sheet.setAttribute("aria-label", t("Assigner une table", "Assign a table") + " · " + title.textContent);
+    var close = document.createElement("button");
+    close.type = "button";
+    close.className = "quick-tables-close";
+    close.textContent = "✕";
+    close.setAttribute("aria-label", t("Fermer", "Close"));
+    close.addEventListener("click", closeQuickTables);
+    sheet.appendChild(close);
+    sheet.appendChild(title);
+    sheet.appendChild(buildTablePicker(row, closeQuickTables));
+    overlay.appendChild(sheet);
+    overlay.addEventListener("click", function (e) { if (e.target === overlay) closeQuickTables(); });
+    overlay.addEventListener("keydown", function (e) { if (e.key === "Escape") closeQuickTables(); });
+    document.body.appendChild(overlay);
+    document.body.classList.add("quick-tables-lock");
+    var first = sheet.querySelector(".table-btn[aria-pressed='true']") || sheet.querySelector(".table-btn");
+    if (first) first.focus();
+  }
 
   function syncViewToggle() {
     var cardsBtn = document.getElementById("view-cards");
@@ -1313,9 +1357,22 @@
       if (row.name) nameCell.title = row.name;
       cell("res-party", String(row.partySize == null ? "" : row.partySize));
       var tables = rowTables(row);
-      var tablesCell = cell("res-tables" + (tables.length ? "" : " is-unassigned"),
-        tables.length ? tables.join(", ") + (rowWarnings(row).length ? " ⚠" : "") : "—");
-      if (!tables.length) tablesCell.title = t("Aucune table assignée", "No table assigned");
+      var tablesCell = cell("res-tables" + (tables.length ? "" : " is-unassigned"), "");
+      var tablesBtn = document.createElement("button");
+      tablesBtn.type = "button";
+      tablesBtn.className = "res-tables-btn";
+      tablesBtn.textContent = tables.length ? tables.join(", ") + (rowWarnings(row).length ? " ⚠" : "") : "—";
+      var tablesLabel2 = tables.length
+        ? t("Tables ", "Tables ") + tables.join(", ") + t(" — touchez pour changer", " — tap to change")
+        : t("Aucune table assignée — touchez pour assigner", "No table assigned — tap to assign");
+      tablesBtn.title = tablesLabel2;
+      tablesBtn.setAttribute("aria-label", tablesLabel2 + (row.name ? " · " + row.name : ""));
+      tablesBtn.addEventListener("click", function (event) {
+        event.stopPropagation();
+        openQuickTables(row);
+      });
+      tablesBtn.addEventListener("keydown", function (event) { event.stopPropagation(); });
+      tablesCell.appendChild(tablesBtn);
       tr.addEventListener("click", function () { openCard(row.id); });
       tr.addEventListener("keydown", function (event) {
         if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openCard(row.id); }
@@ -1789,6 +1846,7 @@
     if (scan && !scan.hidden) return true;
     if (editingId) return true;
     if (tablePickerId) return true;
+    if (typeof quickTablesOpen !== "undefined" && quickTablesOpen) return true;
     var active = document.activeElement;
     if (!active || !active.closest) return false;
     var editForm = active.closest(".edit-form");
