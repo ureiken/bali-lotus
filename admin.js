@@ -39,6 +39,7 @@
     if (manualTables) renderManualTables(manualTables.getSelected());
     if (lastUpdatedAt) document.getElementById("admin-updated").textContent = updatedLabel();
     if (typeof syncPushState === "function") syncPushState();
+    if (typeof syncVoice === "function") syncVoice();
     if (!panel.hidden) load({ forceRender: true });
   }
 
@@ -458,6 +459,7 @@
     document.getElementById("manual-notes").value = "";
     document.getElementById("manual-status").value = "confirmed";
     document.getElementById("manual-error").hidden = true;
+    document.getElementById("voice-transcript").hidden = true;
     renderManualTables([]);
     syncManualStatus();
     form.hidden = false;
@@ -468,6 +470,242 @@
     document.getElementById("manual-form").hidden = true;
     document.getElementById("manual-error").hidden = true;
     flushDeferredRender();
+  }
+
+
+  /*VOICE-PARSER-START*/
+  // Pure transcript parser (FR+EN), no DOM: unit-tested by extracting this block.
+  function parseVoiceReservation(text, opts) {
+    opts = opts || {};
+    var tables = opts.tables || [];
+    var today = opts.today || "";
+    var raw = String(text || "").trim();
+    var out = { name: "", date: "", time: "", partySize: 0, phone: "", tables: [], notes: "", transcript: raw };
+    if (!raw) return out;
+    var accent = {"à":"a","á":"a","â":"a","ä":"a","è":"e","é":"e","ê":"e","ë":"e","î":"i","ï":"i","ô":"o","ö":"o","ù":"u","ú":"u","û":"u","ü":"u","ç":"c","ÿ":"y","ñ":"n"};
+    var s = raw.toLowerCase().split("").map(function (c) { return accent[c] || c; }).join("");
+    function blank(m) { s = s.slice(0, m.index) + " ".repeat(m[0].length) + s.slice(m.index + m[0].length); }
+    function addDays(iso, n) {
+      var b = iso.split("-").map(Number);
+      var d = new Date(Date.UTC(b[0], b[1] - 1, b[2] + n));
+      return d.toISOString().slice(0, 10);
+    }
+    var words = {un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,onze:11,douze:12,treize:13,quatorze:14,quinze:15,seize:16,"dix-sept":17,"dix-huit":18,"dix-neuf":19,vingt:20,one:1,two:2,three:3,four:4,five:5,six_:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12};
+    function num(v) { v = String(v).trim(); return /^\d+$/.test(v) ? Number(v) : (words[v] || words[v + "_"] || 0); }
+    var numPat = "(\\d{1,2}|dix-sept|dix-huit|dix-neuf|quatorze|quinze|seize|treize|douze|onze|quatre|trois|deux|cinq|sept|huit|neuf|vingt|dix|une|un|twelve|eleven|seven|eight|three|four|five|nine|ten|two|one|six)";
+    var m;
+    // Notes: everything after "note:" / "notes"
+    m = s.match(/\bnotes?\s*[:\-]?\s+(.+)$/);
+    if (m) { out.notes = raw.slice(m.index + m[0].length - m[1].length).trim(); blank(m); }
+    // Phone: grouped or spaced digits, 10 digits (optional leading 1)
+    m = s.match(/(?:\+?1[\s.\-]?)?(?:\(?\d{3}\)?[\s.\-]?)\d{3}[\s.\-]?\d{4}\b/) ||
+        s.match(/(?:\d[\s.\-]){9}\d\b/);
+    if (m) {
+      var digits = m[0].replace(/\D/g, "");
+      if (digits.length === 11 && digits.charAt(0) === "1") digits = digits.slice(1);
+      if (digits.length === 10) { out.phone = digits; blank(m); }
+    }
+    // Tables: "table 12", "tables 4a et 4b", "table 4 a"
+    m = s.match(new RegExp("\\btables?\\s+((?:\\d{1,2}\\s*[ab]?\\s*(?:,|et|and|\\+)?\\s*)+)"));
+    if (m) {
+      var found = m[1].match(/\d{1,2}\s*[ab]?/g) || [];
+      found.forEach(function (x) {
+        var id = x.replace(/\s+/g, "");
+        if (tables.indexOf(id) !== -1 && out.tables.indexOf(id) === -1) out.tables.push(id);
+      });
+      out.tables.sort(function (a, b) { return tables.indexOf(a) - tables.indexOf(b); });
+      blank(m);
+    }
+    // Date
+    var months = {janvier:1,january:1,fevrier:2,february:2,mars:3,march:3,avril:4,april:4,mai:5,may:5,juin:6,june:6,juillet:7,july:7,aout:8,august:8,septembre:9,september:9,octobre:10,october:10,novembre:11,november:11,decembre:12,december:12};
+    var monthPat = Object.keys(months).join("|");
+    if (today) {
+      if (/\bapres[-\s]demain\b/.test(s)) { out.date = addDays(today, 2); }
+      else if (/\b(demain|tomorrow)\b/.test(s)) { out.date = addDays(today, 1); }
+      else if (/\b(aujourd'?hui|today|ce soir|tonight)\b/.test(s)) { out.date = today; }
+      else if ((m = s.match(new RegExp("\\b(\\d{1,2})(?:er)?\\s+(" + monthPat + ")\\b"))) ||
+               (m = s.match(new RegExp("\\b(" + monthPat + ")\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b")))) {
+        var day = /^\d/.test(m[1]) ? Number(m[1]) : Number(m[2]);
+        var mon = months[/^\d/.test(m[1]) ? m[2] : m[1]];
+        var year = Number(today.slice(0, 4));
+        var iso = year + "-" + String(mon).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+        if (iso < today) iso = (year + 1) + iso.slice(4);
+        out.date = iso; blank(m);
+      } else {
+        var weekdays = {dimanche:0,sunday:0,lundi:1,monday:1,mardi:2,tuesday:2,mercredi:3,wednesday:3,jeudi:4,thursday:4,vendredi:5,friday:5,samedi:6,saturday:6};
+        m = s.match(new RegExp("\\b(" + Object.keys(weekdays).join("|") + ")\\b"));
+        if (m) {
+          var tb = today.split("-").map(Number);
+          var dow = new Date(Date.UTC(tb[0], tb[1] - 1, tb[2])).getUTCDay();
+          out.date = addDays(today, (weekdays[m[1]] - dow + 7) % 7);
+          blank(m);
+        }
+      }
+      s = s.replace(/\b(aujourd'?hui|today|ce soir|tonight|demain|tomorrow|apres[-\s]demain)\b/g, " ");
+    }
+    // Party size
+    m = s.match(new RegExp("\\b" + numPat + "\\s*(?:personnes?|people|persons?|guests?|pers\\.?|convives?)\\b")) ||
+        s.match(/\b(?:pour|for|party of|groupe de)\s+(\d{1,2})\b(?!\s*(?:h\b|:|am|pm))/);
+    if (m) { var p = num(m[1]); if (p >= 1 && p <= 30) out.partySize = p; blank(m); }
+    // Time: 19h, 19 h 30, dix-neuf heures, 7pm, 7:30, 19:30
+    m = s.match(new RegExp("\\b" + numPat + "\\s*(?:h|heures?)\\s*(\\d{2})?\\b")) ||
+        s.match(/\b(\d{1,2}):(\d{2})\s*(am|pm)?\b/) ||
+        s.match(/\b(\d{1,2})\s*(am|pm)\b/);
+    if (m) {
+      var hour = num(m[1]);
+      var min = m[2] && /^\d{2}$/.test(m[2]) ? Number(m[2]) : 0;
+      var ap = ((m[3] || m[2] || "").toLowerCase() === "am" || (m[3] || m[2] || "").toLowerCase() === "pm") ? (m[3] || m[2]).toLowerCase() : "";
+      if (ap === "pm" && hour < 12) hour += 12;
+      else if (ap === "am" && hour === 12) hour = 0;
+      else if (!ap && hour >= 5 && hour <= 11) hour += 12; // dinner service
+      if (hour >= 0 && hour <= 23 && min <= 59) {
+        out.time = String(hour).padStart(2, "0") + ":" + String(min).padStart(2, "0");
+      }
+      blank(m);
+    }
+    // Name: after "pour/for/nom/name", else leading capitalized words
+    var stop = /^(demain|today|tomorrow|ce|soir|tonight|pour|for|table|tables|note|notes|personnes?|people|a|at|le|la|the|de|du|des|et|and|dimanche|lundi|mardi|mercredi|jeudi|vendredi|samedi|sunday|monday|tuesday|wednesday|thursday|friday|saturday|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|january|february|march|april|may|june|july|august|september|october|november|december)$|^aujourd|^\d/;
+    function cleanName(str) {
+      var parts = str.replace(/[,.;:!?]+/g, " ").trim().split(/\s+/).filter(Boolean);
+      var kept = [];
+      for (var i = 0; i < parts.length && kept.length < 3; i++) {
+        var low = parts[i].toLowerCase().split("").map(function (c) { return accent[c] || c; }).join("");
+        if (stop.test(low) || words[low]) break;
+        kept.push(parts[i].charAt(0).toUpperCase() + parts[i].slice(1));
+      }
+      return kept.join(" ");
+    }
+    m = s.match(/\b(?:pour|for|nom|name)\s+([a-z][a-z'\-]*(?:\s+[a-z][a-z'\-]*){0,2})/);
+    if (m && !/^\d/.test(m[1])) out.name = cleanName(raw.slice(m.index + m[0].length - m[1].length, m.index + m[0].length));
+    if (!out.name) {
+      var lead = raw.match(/^([A-ZÀ-Þ][\wÀ-ÿ'\-]*(?:\s+[A-ZÀ-Þ][\wÀ-ÿ'\-]*){0,2})/);
+      if (lead) out.name = cleanName(lead[1]);
+    }
+    return out;
+  }
+  /*VOICE-PARSER-END*/
+  if (typeof window !== "undefined") window.__blParseVoice = parseVoiceReservation;
+
+  var voiceRec = null;
+  var voiceListening = false;
+  function voiceSupported() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+  function syncVoice() {
+    var btn = document.getElementById("voice-dictate");
+    var hint = document.getElementById("voice-hint");
+    if (!btn) return;
+    if (!voiceSupported()) {
+      btn.disabled = true;
+      hint.hidden = false;
+      hint.textContent = t("🎙️ Dictée non supportée par ce navigateur. Essayez Chrome ou Safari récent.",
+        "🎙️ Dictation isn't supported in this browser. Try recent Chrome or Safari.");
+    } else if (!voiceListening) {
+      btn.disabled = false;
+      hint.hidden = true;
+    }
+  }
+  function voiceMessage(msg) {
+    var hint = document.getElementById("voice-hint");
+    hint.hidden = false;
+    hint.textContent = msg;
+  }
+  function markFilled(el) {
+    if (!el) return;
+    el.classList.add("voice-filled");
+    var clear = function () { el.classList.remove("voice-filled"); };
+    el.addEventListener("input", clear, { once: true });
+    el.addEventListener("change", clear, { once: true });
+    el.addEventListener("click", clear, { once: true });
+  }
+  function applyVoiceResult(parsed) {
+    openManualForm();
+    var transcript = document.getElementById("voice-transcript");
+    transcript.hidden = false;
+    transcript.textContent = "🎙️ « " + parsed.transcript + " » — " +
+      t("vérifiez les champs surlignés, puis Enregistrer. Rien n'est enregistré automatiquement.",
+        "check the highlighted fields, then Save. Nothing is saved automatically.");
+    if (parsed.name) { var n = document.getElementById("manual-name"); n.value = parsed.name; markFilled(n); }
+    if (parsed.date) {
+      document.getElementById("manual-date").value = parsed.date;
+      var bits = parsed.date.split("-").map(Number);
+      manualCalYear = bits[0]; manualCalMonth = bits[1] - 1;
+      renderManualCalendar();
+      markFilled(document.getElementById("manual-calendar"));
+    }
+    if (parsed.time) {
+      var sel = document.getElementById("manual-time");
+      var mins = Number(parsed.time.slice(0, 2)) * 60 + Number(parsed.time.slice(3));
+      mins = Math.max(17 * 60, Math.min(20 * 60, Math.round(mins / 15) * 15));
+      sel.value = String(Math.floor(mins / 60)).padStart(2, "0") + ":" + String(mins % 60).padStart(2, "0");
+      markFilled(sel);
+    }
+    if (parsed.partySize) { var p = document.getElementById("manual-party"); p.value = String(parsed.partySize); markFilled(p); }
+    if (parsed.phone) {
+      var ph = document.getElementById("manual-phone");
+      ph.value = parsed.phone; formatManualPhone(); markFilled(ph);
+    }
+    if (parsed.notes) { var nt = document.getElementById("manual-notes"); nt.value = parsed.notes; markFilled(nt); }
+    if (parsed.tables.length) { renderManualTables(parsed.tables); markFilled(document.getElementById("manual-tables")); }
+    document.getElementById("manual-form").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function stopVoice() { if (voiceRec && voiceListening) { try { voiceRec.stop(); } catch (e) {} } }
+  function startVoice() {
+    if (voiceListening) { stopVoice(); return; }
+    if (!voiceSupported()) { syncVoice(); return; }
+    var Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    var rec = new Rec();
+    voiceRec = rec;
+    rec.lang = lang() === "en" ? "en-CA" : "fr-CA";
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    var finalText = "";
+    var btn = document.getElementById("voice-dictate");
+    var panelEl = document.getElementById("voice-panel");
+    var live = document.getElementById("voice-live");
+    var status = document.getElementById("voice-status");
+    rec.onstart = function () {
+      voiceListening = true;
+      btn.classList.add("is-listening");
+      btn.setAttribute("aria-pressed", "true");
+      panelEl.hidden = false;
+      live.textContent = "";
+      status.textContent = t("🎙️ Écoute… dites nom, date, heure, personnes, table. Ex. : « Marcel Dionne, demain 19 h, 4 personnes, table 12 »",
+        "🎙️ Listening… say name, date, time, party size, table. E.g. \"Marcel Dionne, tomorrow 7pm, 4 people, table 12\"");
+    };
+    rec.onresult = function (event) {
+      var interim = "";
+      for (var i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) finalText += event.results[i][0].transcript;
+        else interim += event.results[i][0].transcript;
+      }
+      live.textContent = (finalText + interim).trim();
+    };
+    rec.onerror = function (event) {
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        voiceMessage(t("🎙️ Micro refusé. Autorisez le micro pour ce site dans les réglages du navigateur, puis réessayez.",
+          "🎙️ Microphone blocked. Allow microphone access for this site in browser settings, then try again."));
+      } else if (event.error === "no-speech") {
+        voiceMessage(t("🎙️ Rien entendu. Touchez Dicter et parlez près du micro.",
+          "🎙️ Nothing heard. Tap Dictate and speak close to the microphone."));
+      } else if (event.error !== "aborted") {
+        voiceMessage(t("🎙️ Dictée interrompue (" + event.error + "). Réessayez.",
+          "🎙️ Dictation stopped (" + event.error + "). Please try again."));
+      }
+    };
+    rec.onend = function () {
+      voiceListening = false;
+      btn.classList.remove("is-listening");
+      btn.setAttribute("aria-pressed", "false");
+      panelEl.hidden = true;
+      var text = finalText.trim() || live.textContent.trim();
+      if (text) {
+        applyVoiceResult(parseVoiceReservation(text, { today: torontoToday(), tables: TABLES }));
+      }
+    };
+    try { rec.start(); } catch (e) {
+      voiceMessage(t("🎙️ Impossible de démarrer la dictée. Réessayez.",
+        "🎙️ Couldn't start dictation. Please try again."));
+    }
   }
 
   function showManualError(message) {
@@ -1696,6 +1934,9 @@
     else closeManualForm();
   });
   document.getElementById("manual-cancel").addEventListener("click", closeManualForm);
+  document.getElementById("voice-dictate").addEventListener("click", startVoice);
+  document.getElementById("voice-stop").addEventListener("click", stopVoice);
+  syncVoice();
   document.getElementById("manual-phone").addEventListener("input", formatManualPhone);
   document.getElementById("manual-form").addEventListener("submit", function (e) {
     e.preventDefault();
