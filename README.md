@@ -39,7 +39,7 @@ Phone: 418 656-6667. French first, English toggle.
   Sainte-Foy location, no invented founding year, original lotus logo
   uncropped. Confirmed hours: Mon/Tue closed; Wed/Thu/Sun 17h–21h;
   Fri/Sat 17h–22h. Gift certificates (25 $ / 50 $ / 100 $) sold in person.
-- Online reservations: 1–4 guests, up to 1 month ahead. Manual `/admin`
+- Online reservations: 1–4 guests, up to 2 months ahead. Manual `/admin`
   reservations: 1–30 guests.
 - Rollback: `git revert` for the site; Cloudflare Worker version rollback
   for the backend.
