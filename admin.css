@@ -246,3 +246,9 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 .cal-day.is-blocked{border-color:rgba(224,107,107,.8);color:#f0a0a0;text-decoration:line-through}
 .manual-blocked-warn{margin:0;padding:12px 14px;border:1px solid rgba(224,107,107,.7);border-radius:12px;background:rgba(224,107,107,.12);color:#f3c1c1;font-size:15px;line-height:1.4}
 .closure-row{cursor:default}
+.pending-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;margin:0 0 14px;padding:12px 16px;border:1px solid var(--pink);border-radius:16px;background:rgba(239,90,166,.16);box-shadow:inset 3px 0 0 var(--pink),0 0 18px rgba(239,90,166,.22);color:var(--ink);font:inherit;font-weight:600;text-align:left;cursor:pointer}
+.pending-banner[hidden]{display:none !important}
+.pending-banner:active{filter:brightness(1.12)}
+.pending-banner-count{display:inline-flex;align-items:center;justify-content:center;min-width:34px;min-height:34px;padding:0 8px;border-radius:999px;background:var(--pink);color:#fff;font-size:18px}
+.pending-banner-sub{display:block;color:var(--muted);font-size:13px;font-weight:400}
+.pending-banner-arrow{color:var(--pink);font-size:22px}
