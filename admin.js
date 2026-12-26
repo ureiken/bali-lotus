@@ -16,8 +16,8 @@
   var panel = document.getElementById("staff-panel");
   var list = document.getElementById("admin-list");
   var tableView = document.getElementById("admin-tableview");
-  var viewMode = "cards";
-  try { viewMode = localStorage.getItem("bl-admin-view") === "table" ? "table" : "cards"; } catch (e) {}
+  var viewMode = "table";
+  try { viewMode = localStorage.getItem("bl-admin-view") === "cards" ? "cards" : "table"; } catch (e) {}
   var empty = document.getElementById("admin-empty");
   var loginError = document.getElementById("login-error");
 
@@ -771,7 +771,6 @@
   }
   function openCard(rowId) {
     viewMode = "cards";
-    try { localStorage.setItem("bl-admin-view", viewMode); } catch (e) {}
     syncViewToggle();
     highlightIds[rowId] = true;
     renderCurrent();
