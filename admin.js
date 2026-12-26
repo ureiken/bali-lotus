@@ -811,7 +811,7 @@
     table.className = "res-table";
     var thead = document.createElement("thead");
     var headRow = document.createElement("tr");
-    [t("Heure", "Time"), t("Nom", "Name"), t("Pers.", "Guests"), t("Tables", "Tables"), t("Tél.", "Phone")].forEach(function (label) {
+    [t("Heure", "Time"), t("Nom", "Name"), t("Pers.", "Guests"), t("Tables", "Tables")].forEach(function (label) {
       var th = document.createElement("th");
       th.scope = "col";
       th.textContent = label;
@@ -856,8 +856,6 @@
       var tablesCell = cell("res-tables" + (tables.length ? "" : " is-unassigned"),
         tables.length ? tables.join(", ") + (rowWarnings(row).length ? " ⚠" : "") : "—");
       if (!tables.length) tablesCell.title = t("Aucune table assignée", "No table assigned");
-      var phoneCell = cell("res-phone", row.phone ? formatPhone(row.phone) : "—");
-      if (row.phone) phoneCell.title = formatPhone(row.phone);
       tr.addEventListener("click", function () { openCard(row.id); });
       tr.addEventListener("keydown", function (event) {
         if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openCard(row.id); }
