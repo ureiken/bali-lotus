@@ -243,3 +243,11 @@ section{position:relative}
   .nav a.nav-fb:focus-visible{outline:none}
   .nav a.nav-fb:focus-visible .nav-fb-btn{outline:2px solid var(--gold-soft);outline-offset:3px}
 }
+
+/* Gift certificates */
+.gift-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;max-width:760px;margin:0 auto}
+.gift-card{border:1px solid var(--line);border-radius:22px;padding:36px 20px;background:var(--bg-3);text-align:center}
+.gift-amount{font-family:var(--serif);font-size:44px;color:var(--pink-soft)}
+.gift-note{text-align:center;color:var(--muted);margin:26px auto 0;max-width:620px}
+.gift-note a{color:var(--gold-soft)}
+@media (max-width:640px){.gift-grid{gap:12px}.gift-card{padding:24px 8px}.gift-amount{font-size:30px}}
