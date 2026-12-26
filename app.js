@@ -115,6 +115,61 @@
   nav.addEventListener("click", function (e) { if (e.target.closest("a")) closeNav(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeNav(); });
 
+  // Page-like transition: fade overlay, instant jump underneath, fade out.
+  // No visible scrolling when tapping Réserver / Menu / nav / logo.
+  var fade = document.createElement("div");
+  fade.className = "page-fade";
+  fade.setAttribute("aria-hidden", "true");
+  fade.innerHTML = '<img src="assets/lotus.png" alt="" width="92" height="53">';
+  document.body.appendChild(fade);
+  var transitioning = false;
+  function jumpTo(target) {
+    var prev = html.style.scrollBehavior;
+    html.style.scrollBehavior = "auto";
+    if (!target || target.id === "accueil" || target.id === "top") window.scrollTo(0, 0);
+    else {
+      var y = target.getBoundingClientRect().top + window.scrollY - 68 - 12;
+      window.scrollTo(0, Math.max(0, y));
+    }
+    html.style.scrollBehavior = prev;
+    onScroll();
+  }
+  function goTo(hash, push) {
+    var id = hash ? hash.slice(1) : "";
+    var target = id ? document.getElementById(id) : null;
+    if (id && !target) return false;
+    if (transitioning) return true;
+    var reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (push) { try { history.pushState(null, "", hash || location.pathname + location.search); } catch (e) {} }
+    if (reduced) { jumpTo(target); return true; }
+    transitioning = true;
+    fade.classList.add("on");
+    setTimeout(function () {
+      jumpTo(target);
+      requestAnimationFrame(function () {
+        fade.classList.remove("on");
+        setTimeout(function () { transitioning = false; }, 300);
+      });
+    }, 300);
+    return true;
+  }
+  document.addEventListener("click", function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest ? e.target.closest('a[href^="#"]') : null;
+    if (!a) return;
+    var hash = a.getAttribute("href");
+    if (!hash || hash === "#" || hash === "#emporter" || hash === "#takeout") return;
+    if (a.classList.contains("skip")) return;
+    if (!document.getElementById(hash.slice(1))) return;
+    e.preventDefault();
+    closeNav();
+    goTo(hash, true);
+  });
+  window.addEventListener("popstate", function () {
+    if (location.hash === "#emporter" || location.hash === "#takeout") return;
+    goTo(location.hash || "#accueil", false);
+  });
+
   // Scroll state, active tab highlight, mobile call button
   var hero = document.querySelector(".hero");
   var visit = document.getElementById("visite");
