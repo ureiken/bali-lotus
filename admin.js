@@ -394,7 +394,9 @@
     renderManualTables([]);
     syncManualStatus();
     form.hidden = false;
-    document.getElementById("manual-name").focus();
+    // Scroll to form top so Dicter stays visible; do not autofocus an input
+    // (mobile browsers scroll past Dicter and open the keyboard).
+    form.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function closeManualForm() {
