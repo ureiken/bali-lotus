@@ -563,23 +563,41 @@
       }
       blank(m);
     }
-    // Name: after "pour/for/nom/name", else leading capitalized words
-    var stop = /^(demain|today|tomorrow|ce|soir|tonight|pour|for|table|tables|note|notes|personnes?|people|a|at|le|la|the|de|du|des|et|and|dimanche|lundi|mardi|mercredi|jeudi|vendredi|samedi|sunday|monday|tuesday|wednesday|thursday|friday|saturday|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|january|february|march|april|may|june|july|august|september|october|november|december)$|^aujourd|^\d/;
-    function cleanName(str) {
-      var parts = str.replace(/[,.;:!?]+/g, " ").trim().split(/\s+/).filter(Boolean);
+    // Name: speech recognition returns lowercase, so don't rely on capitals.
+    // Explicit markers first ("au nom de X", "c'est X", "nom: X", "pour X"),
+    // else whatever alphabetic words remain once parsed fields/filler are gone.
+    var filler = {reservation:1,reservations:1,pour:1,for:1,table:1,tables:1,note:1,notes:1,personne:1,personnes:1,people:1,person:1,persons:1,guest:1,guests:1,convive:1,convives:1,pers:1,a:1,at:1,le:1,la:1,les:1,the:1,de:1,du:1,des:1,et:1,and:1,ce:1,soir:1,tonight:1,today:1,tomorrow:1,demain:1,telephone:1,phone:1,heure:1,heures:1,h:1,am:1,pm:1,nom:1,name:1,est:1,is:1,je:1,veux:1,voudrais:1,aimerais:1,bonjour:1,merci:1,svp:1,please:1,groupe:1,party:1,of:1,au:1,aux:1,en:1,sur:1,dimanche:1,lundi:1,mardi:2,mercredi:1,jeudi:1,vendredi:1,samedi:1,sunday:1,monday:1,tuesday:1,wednesday:1,thursday:1,friday:1,saturday:1,janvier:1,fevrier:1,mars:1,avril:1,mai:1,juin:1,juillet:1,aout:1,septembre:1,octobre:1,novembre:1,decembre:1,january:1,february:1,march:1,april:1,may:1,june:1,july:1,august:1,september:1,october:1,november:1,december:1};
+    function isFiller(w) {
+      return !!filler[w] || !!words[w] || /^aujourd/.test(w) || /^apres/.test(w) || /\d/.test(w);
+    }
+    function titleCase(w) {
+      return w.split("-").map(function (part) {
+        return part.split("'").map(function (p) {
+          return p ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : p;
+        }).join("'");
+      }).join("-");
+    }
+    function nameFrom(str) {
+      var parts = String(str).replace(/[,.;:!?()]+/g, " ").trim().split(/\s+/).filter(Boolean);
       var kept = [];
       for (var i = 0; i < parts.length && kept.length < 3; i++) {
         var low = parts[i].toLowerCase().split("").map(function (c) { return accent[c] || c; }).join("");
-        if (stop.test(low) || words[low]) break;
-        kept.push(parts[i].charAt(0).toUpperCase() + parts[i].slice(1));
+        if (!/^[a-z][a-z'\-]*$/.test(low) || isFiller(low)) break;
+        kept.push(titleCase(parts[i]));
       }
       return kept.join(" ");
     }
-    m = s.match(/\b(?:pour|for|nom|name)\s+([a-z][a-z'\-]*(?:\s+[a-z][a-z'\-]*){0,2})/);
-    if (m && !/^\d/.test(m[1])) out.name = cleanName(raw.slice(m.index + m[0].length - m[1].length, m.index + m[0].length));
+    m = s.match(/\b(?:au nom de|nom\s*[:\-]|c'est|name is|name\s*[:\-]|pour|for)\s+([a-z][a-z'\-]*(?:\s+[a-z][a-z'\-]*){0,2})/);
+    if (m) out.name = nameFrom(raw.slice(m.index + m[0].length - m[1].length, m.index + m[0].length));
     if (!out.name) {
-      var lead = raw.match(/^([A-ZÀ-Þ][\wÀ-ÿ'\-]*(?:\s+[A-ZÀ-Þ][\wÀ-ÿ'\-]*){0,2})/);
-      if (lead) out.name = cleanName(lead[1]);
+      // Leftover words: skip leading filler, take first 1-3 alphabetic words.
+      var tokens = s.replace(/[,.;:!?()]+/g, " ").split(/\s+/).filter(Boolean);
+      var start = 0;
+      while (start < tokens.length && (isFiller(tokens[start]) || !/^[a-z][a-z'\-]*$/.test(tokens[start]))) start++;
+      if (start < tokens.length) {
+        var rawTokens = raw.replace(/[,.;:!?()]+/g, " ").split(/\s+/).filter(Boolean);
+        out.name = nameFrom(rawTokens.slice(start).join(" "));
+      }
     }
     return out;
   }
