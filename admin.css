@@ -76,7 +76,11 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 .manual-actions{display:flex;flex-wrap:wrap;gap:10px}
 .manual-actions .btn{min-height:44px;padding:0 16px}
 .admin-badges{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
-.admin-source{display:inline-block;padding:5px 10px;border-radius:999px;letter-spacing:.08em;text-transform:uppercase;font-size:12px;font-weight:500;color:#fff;background:#6d4bb3}
+.admin-source{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:999px;color:#fff}
+.source-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;vertical-align:-3px}
+.source-icon.is-online{color:#7fc7d9;background:rgba(127,199,217,.16)}
+.source-icon.is-manual{color:#c9a7eb;background:rgba(109,75,179,.35)}
+.res-name .source-icon{width:22px;height:22px;border-radius:999px;margin-right:6px}
 .admin-live{display:flex;align-items:center;gap:8px;margin:-8px 0 16px;color:var(--muted);font-size:13px}
 .admin-live-dot{width:8px;height:8px;border-radius:50%;background:#9cc36b;box-shadow:0 0 0 4px rgba(156,198,107,.16)}
 .admin-toast{margin:0 0 16px;padding:12px 14px;border:1px solid rgba(239,90,166,.4);border-radius:14px;background:rgba(239,90,166,.1);color:var(--ink)}

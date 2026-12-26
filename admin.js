@@ -780,6 +780,24 @@
       setTimeout(function () { delete highlightIds[rowId]; card.classList.remove("is-new"); }, 2000);
     }
   }
+
+  function sourceIcon(row) {
+    var src = String(row.source == null ? "" : row.source).toLowerCase();
+    var manual = src === "manual";
+    var online = src === "" || src === "online" || src === "web" || src === "website" || src === "public";
+    if (!manual && !online) return null;
+    var label = manual ? t("Manuel", "Manual") : t("En ligne", "Online");
+    var span = document.createElement("span");
+    span.className = "source-icon " + (manual ? "is-manual" : "is-online");
+    span.title = label;
+    span.setAttribute("role", "img");
+    span.setAttribute("aria-label", label);
+    span.innerHTML = manual
+      ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
+    return span;
+  }
+
   function renderTableView(rows) {
     tableView.innerHTML = "";
     var sorted = rows.slice().sort(function (a, b) {
@@ -828,7 +846,11 @@
         dateLine.textContent = row.date.slice(5);
         timeCell.appendChild(dateLine);
       }
-      cell("res-name", row.name || "");
+      var nameCell = cell("res-name", "");
+      var rowSourceIcon = sourceIcon(row);
+      if (rowSourceIcon) nameCell.appendChild(rowSourceIcon);
+      nameCell.appendChild(document.createTextNode(row.name || ""));
+      if (row.name) nameCell.title = row.name;
       cell("res-party", String(row.partySize == null ? "" : row.partySize));
       var tables = rowTables(row);
       var tablesCell = cell("res-tables" + (tables.length ? "" : " is-unassigned"),
@@ -898,11 +920,10 @@
       status.className = "admin-status " + statusClass(row.status);
       status.textContent = statusLabel(row.status);
       badges.appendChild(status);
-      if (row.source === "manual") {
-        var source = document.createElement("div");
-        source.className = "admin-source";
-        source.textContent = t("MANUELLE", "MANUAL");
-        badges.appendChild(source);
+      var sourceBadge = sourceIcon(row);
+      if (sourceBadge) {
+        sourceBadge.classList.add("admin-source");
+        badges.appendChild(sourceBadge);
       }
       var actions = document.createElement("div");
       actions.className = "admin-actions";
