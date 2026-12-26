@@ -1010,7 +1010,7 @@
     });
     return conflicts.sort(function (a, b) { return TABLES.indexOf(a) - TABLES.indexOf(b); });
   }
-  function buildTablePicker(row) {
+  function buildTablePicker(row, onDone) {
     var wrap = document.createElement("div");
     wrap.className = "table-picker";
     var warning = document.createElement("p");
@@ -1048,6 +1048,7 @@
       tablePickerId = "";
       pendingRender = false;
       renderedFingerprint = rowsFingerprint(latestRows);
+      if (onDone) onDone();
       renderCurrent();
     });
     save.addEventListener("click", function () {
@@ -1094,6 +1095,7 @@
           });
         });
         renderedFingerprint = rowsFingerprint(latestRows);
+        if (onDone) onDone();
         var warn = savedRow ? warningsText(savedRow) : "";
         showBanner(t("Tables enregistrées : ", "Tables saved: ")
           + (selected.length ? selected.join(", ") : t("aucune", "none"))
@@ -1118,6 +1120,48 @@
     return wrap;
   }
 
+
+  // Quick table assignment from Tableau (Van, 2026-12-26): tap the Tables
+  // cell (pink dash when unassigned) -> bottom sheet, no need to open card.
+  var quickTablesOpen = false;
+  function closeQuickTables() {
+    var old = document.getElementById("quick-tables-overlay");
+    if (old) old.remove();
+    quickTablesOpen = false;
+    document.body.classList.remove("quick-tables-lock");
+  }
+  function openQuickTables(row) {
+    closeQuickTables();
+    quickTablesOpen = true;
+    var overlay = document.createElement("div");
+    overlay.id = "quick-tables-overlay";
+    overlay.className = "quick-tables-overlay";
+    var sheet = document.createElement("div");
+    sheet.className = "quick-tables-sheet";
+    sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-modal", "true");
+    var title = document.createElement("h2");
+    title.className = "quick-tables-title";
+    title.textContent = (row.name || "") + " · " + formatTime(row.time)
+      + " · " + row.partySize + " " + t("pers.", "guests");
+    sheet.setAttribute("aria-label", t("Assigner une table", "Assign a table") + " · " + title.textContent);
+    var close = document.createElement("button");
+    close.type = "button";
+    close.className = "quick-tables-close";
+    close.textContent = "✕";
+    close.setAttribute("aria-label", t("Fermer", "Close"));
+    close.addEventListener("click", closeQuickTables);
+    sheet.appendChild(close);
+    sheet.appendChild(title);
+    sheet.appendChild(buildTablePicker(row, closeQuickTables));
+    overlay.appendChild(sheet);
+    overlay.addEventListener("click", function (e) { if (e.target === overlay) closeQuickTables(); });
+    overlay.addEventListener("keydown", function (e) { if (e.key === "Escape") closeQuickTables(); });
+    document.body.appendChild(overlay);
+    document.body.classList.add("quick-tables-lock");
+    var first = sheet.querySelector(".table-btn[aria-pressed='true']") || sheet.querySelector(".table-btn");
+    if (first) first.focus();
+  }
 
   function syncViewToggle() {
     var cardsBtn = document.getElementById("view-cards");
@@ -1313,9 +1357,22 @@
       if (row.name) nameCell.title = row.name;
       cell("res-party", String(row.partySize == null ? "" : row.partySize));
       var tables = rowTables(row);
-      var tablesCell = cell("res-tables" + (tables.length ? "" : " is-unassigned"),
-        tables.length ? tables.join(", ") + (rowWarnings(row).length ? " ⚠" : "") : "—");
-      if (!tables.length) tablesCell.title = t("Aucune table assignée", "No table assigned");
+      var tablesCell = cell("res-tables" + (tables.length ? "" : " is-unassigned"), "");
+      var tablesBtn = document.createElement("button");
+      tablesBtn.type = "button";
+      tablesBtn.className = "res-tables-btn";
+      tablesBtn.textContent = tables.length ? tables.join(", ") + (rowWarnings(row).length ? " ⚠" : "") : "—";
+      var tablesLabel2 = tables.length
+        ? t("Tables ", "Tables ") + tables.join(", ") + t(" — touchez pour changer", " — tap to change")
+        : t("Aucune table assignée — touchez pour assigner", "No table assigned — tap to assign");
+      tablesBtn.title = tablesLabel2;
+      tablesBtn.setAttribute("aria-label", tablesLabel2 + (row.name ? " · " + row.name : ""));
+      tablesBtn.addEventListener("click", function (event) {
+        event.stopPropagation();
+        openQuickTables(row);
+      });
+      tablesBtn.addEventListener("keydown", function (event) { event.stopPropagation(); });
+      tablesCell.appendChild(tablesBtn);
       tr.addEventListener("click", function () { openCard(row.id); });
       tr.addEventListener("keydown", function (event) {
         if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openCard(row.id); }
@@ -1789,6 +1846,7 @@
     if (scan && !scan.hidden) return true;
     if (editingId) return true;
     if (tablePickerId) return true;
+    if (typeof quickTablesOpen !== "undefined" && quickTablesOpen) return true;
     var active = document.activeElement;
     if (!active || !active.closest) return false;
     var editForm = active.closest(".edit-form");
@@ -2189,6 +2247,32 @@
       .replace(/[\u0300-\u036f]/g, "").replace(/['’`]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   }
 
+  /* Book times are written Quebec-style: 5h00, 6h30, 5h, 17h00, 5:00,
+     5pm... Dinner service, so bare 1-11 means PM (5h00 -> 17:00).
+     The vision model sometimes returns the written form verbatim;
+     normalize here so a valid time is never dropped. Invalid -> "". */
+  function scanNormalizeTime(raw) {
+    if (raw == null) return "";
+    var s = String(raw).trim().toLowerCase().replace(/\s+/g, "");
+    if (!s) return "";
+    var meridiem = "";
+    var m = s.match(/(a\.?m\.?|p\.?m\.?)$/);
+    if (m) { meridiem = m[1].charAt(0); s = s.slice(0, -m[1].length); }
+    var hour, minute;
+    m = s.match(/^(\d{1,2})(?:h|:|\.)(\d{1,2})?(?::\d{2})?$/);
+    if (m) { hour = parseInt(m[1], 10); minute = m[2] ? parseInt(m[2], 10) : 0; }
+    else if (/^\d{1,2}$/.test(s)) { hour = parseInt(s, 10); minute = 0; }
+    else if (/^\d{3,4}$/.test(s)) {
+      hour = parseInt(s.slice(0, -2), 10); minute = parseInt(s.slice(-2), 10);
+    } else return "";
+    if (minute > 59) return "";
+    if (meridiem === "a") { if (hour === 12) hour = 0; }
+    else if (meridiem === "p") { if (hour >= 1 && hour <= 11) hour += 12; }
+    else if (hour >= 1 && hour <= 11) hour += 12; /* dinner: 5h00 = 17:00 */
+    if (hour > 23) return "";
+    return (hour < 10 ? "0" : "") + hour + ":" + (minute < 10 ? "0" : "") + minute;
+  }
+
   function scanNormalizeRow(raw) {
     var tables = (Array.isArray(raw.tables) ? raw.tables : [])
       .map(function (x) { return String(x).trim().toLowerCase(); })
@@ -2197,7 +2281,7 @@
     return {
       name: String(raw.name || "").trim(),
       date: /^\d{4}-\d{2}-\d{2}$/.test(raw.date || "") ? raw.date : "",
-      time: /^\d{2}:\d{2}$/.test(raw.time || "") ? raw.time : "",
+      time: scanNormalizeTime(raw.time),
       party: Math.min(30, Math.max(1, parseInt(raw.party, 10) || 2)),
       phone: String(raw.phone || "").trim(),
       tables: tables,
