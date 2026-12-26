@@ -122,3 +122,6 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 .table-warning{margin:0;padding:10px 12px;border:1px solid rgba(216,185,138,.7);border-radius:12px;background:rgba(216,185,138,.12);color:var(--ink);font-size:14px;line-height:1.4}
 .table-actions .btn{min-height:52px;flex:1 1 auto}
 @media (min-width:560px){.table-grid{grid-template-columns:repeat(7,minmax(0,1fr))}}
+.table-selector{display:grid;gap:10px}
+.manual-tables .table-selector,.edit-form .table-selector{margin-top:4px}
+.admin-table-warning{margin-top:8px}

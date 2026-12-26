@@ -32,6 +32,7 @@
     syncManualStatus();
     fillManualTimes();
     renderManualCalendar();
+    if (manualTables) renderManualTables(manualTables.getSelected());
     if (lastUpdatedAt) document.getElementById("admin-updated").textContent = updatedLabel();
     if (!panel.hidden) load({ forceRender: true });
   }
@@ -132,7 +133,10 @@
   var manualCalMonth = 0;
   var editingId = "";
   var tablePickerId = "";
+  // Canonical fallback; GET /api/reservations returns the authoritative list
+  // in `tables`, which replaces this when present (see load()).
   var TABLES = ["1","2","3","4a","4b","5a","5b","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26"];
+  var manualTables = null;
   var editCalYear = 0;
   var editCalMonth = 0;
   var MANUAL_HOLIDAYS = { "2026-12-23": true, "2026-12-24": true, "2026-12-25": true };
@@ -444,6 +448,7 @@
     document.getElementById("manual-notes").value = "";
     document.getElementById("manual-status").value = "confirmed";
     document.getElementById("manual-error").hidden = true;
+    renderManualTables([]);
     syncManualStatus();
     form.hidden = false;
     document.getElementById("manual-name").focus();
@@ -497,8 +502,9 @@
   }
 
 
-  function rowTables(row) {
-    var raw = row && row.tables;
+  // Normalize to the API contract: strings, trimmed/lowercased, deduplicated,
+  // canonical order, only allowed ids.
+  function normalizeTables(raw) {
     var arr = [];
     if (Array.isArray(raw)) arr = raw;
     else if (typeof raw === "string" && raw.trim()) {
@@ -506,15 +512,109 @@
       if (!arr.length) arr = raw.split(/[,\s]+/);
     }
     var seen = {};
-    return arr.map(function (x) { return String(x).trim(); }).filter(function (x) {
+    return arr.map(function (x) { return String(x).trim().toLowerCase(); }).filter(function (x) {
       if (TABLES.indexOf(x) === -1 || seen[x]) return false;
       seen[x] = true; return true;
     }).sort(function (a, b) { return TABLES.indexOf(a) - TABLES.indexOf(b); });
+  }
+  function rowTables(row) {
+    return normalizeTables(row && row.tables);
   }
   function tablesLabel(row) {
     var tables = rowTables(row);
     if (!tables.length) return t("Tables : aucune", "Tables: none");
     return t("Tables : ", "Tables: ") + tables.join(", ");
+  }
+  // Server soft warnings (staff responses only, never block):
+  // [{ table, reservationId, confirmationCode, name, time, status }]
+  function rowWarnings(row) {
+    var raw = row && row.tableWarnings;
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(function (w) { return w && typeof w === "object"; }).map(function (w) {
+      return {
+        table: String(w.table == null ? "" : w.table).trim().toLowerCase(),
+        reservationId: String(w.reservationId == null ? "" : w.reservationId),
+        confirmationCode: String(w.confirmationCode || ""),
+        name: String(w.name || ""),
+        time: String(w.time || ""),
+        status: String(w.status || ""),
+      };
+    }).sort(function (a, b) {
+      return (TABLES.indexOf(a.table) - TABLES.indexOf(b.table))
+        || a.time.localeCompare(b.time)
+        || a.confirmationCode.localeCompare(b.confirmationCode);
+    });
+  }
+  function warningsText(row) {
+    var warnings = rowWarnings(row);
+    if (!warnings.length) return "";
+    var parts = warnings.map(function (w) {
+      var who = [w.confirmationCode, w.name].filter(Boolean).join(" · ");
+      var when = w.time ? formatTime(w.time) : "";
+      return t("table ", "table ") + w.table
+        + (who ? " (" + who + (when ? ", " + when : "") + ")" : when ? " (" + when + ")" : "");
+    });
+    return t("⚠ Même table à une heure qui se chevauche : ", "⚠ Same table at an overlapping time: ")
+      + parts.join("; ")
+      + t(". Avertissement seulement — l'enregistrement reste permis.", ". Warning only — saving is still allowed.");
+  }
+  function apiErrorMessage(data, fallbackFr, fallbackEn) {
+    var msg = data && data.message;
+    if (msg && typeof msg === "object" && msg[lang()]) return msg[lang()];
+    if (data && data.error === "invalid_tables") {
+      return t("Tables invalides. Choisissez parmi les tables proposées.", "Invalid tables. Please choose from the tables shown.");
+    }
+    return t(fallbackFr, fallbackEn);
+  }
+  // Reusable multi-select table grid. Returns { element, getSelected, clear }.
+  function buildTableSelector(initial, onChange) {
+    var selected = normalizeTables(initial || []);
+    var wrap = document.createElement("div");
+    wrap.className = "table-selector";
+    var head = document.createElement("p");
+    head.className = "table-picker-title";
+    head.textContent = t("Tables (facultatif)", "Tables (optional)");
+    var hint = document.createElement("p");
+    hint.className = "table-picker-hint";
+    hint.textContent = t("Touchez une ou plusieurs tables. Une même table peut servir aux 2 services.", "Tap one or more tables. The same table can be reused for both seatings.");
+    var grid = document.createElement("div");
+    grid.className = "table-grid";
+    grid.setAttribute("role", "group");
+    grid.setAttribute("aria-label", t("Tables", "Tables"));
+    TABLES.forEach(function (table) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "table-btn";
+      btn.textContent = table;
+      btn.setAttribute("aria-pressed", selected.indexOf(table) !== -1 ? "true" : "false");
+      btn.addEventListener("click", function () {
+        var i = selected.indexOf(table);
+        if (i === -1) selected.push(table); else selected.splice(i, 1);
+        selected = normalizeTables(selected);
+        btn.setAttribute("aria-pressed", selected.indexOf(table) !== -1 ? "true" : "false");
+        if (onChange) onChange(selected.slice());
+      });
+      grid.appendChild(btn);
+    });
+    wrap.appendChild(head);
+    wrap.appendChild(hint);
+    wrap.appendChild(grid);
+    return {
+      element: wrap,
+      getSelected: function () { return selected.slice(); },
+      clear: function () {
+        selected = [];
+        grid.querySelectorAll(".table-btn").forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
+        if (onChange) onChange([]);
+      },
+    };
+  }
+  function renderManualTables(initial) {
+    var host = document.getElementById("manual-tables");
+    if (!host) return;
+    host.innerHTML = "";
+    manualTables = buildTableSelector(initial || [], null);
+    host.appendChild(manualTables.element);
   }
   function timeMinutes(hhmm) {
     var bits = String(hhmm || "").split(":").map(Number);
@@ -539,45 +639,22 @@
   function buildTablePicker(row) {
     var wrap = document.createElement("div");
     wrap.className = "table-picker";
-    var selected = rowTables(row).slice();
-    var head = document.createElement("p");
-    head.className = "table-picker-title";
-    head.textContent = t("Assigner des tables (facultatif)", "Assign tables (optional)");
-    var hint = document.createElement("p");
-    hint.className = "table-picker-hint";
-    hint.textContent = t("Touchez une ou plusieurs tables, puis Enregistrer. Une même table peut servir aux 2 services.", "Tap one or more tables, then Save. The same table can be reused for both seatings.");
-    var grid = document.createElement("div");
-    grid.className = "table-grid";
-    grid.setAttribute("role", "group");
-    grid.setAttribute("aria-label", t("Tables", "Tables"));
     var warning = document.createElement("p");
     warning.className = "table-warning";
     warning.setAttribute("role", "status");
     var error = document.createElement("p");
     error.className = "res-error table-error";
     error.hidden = true;
-    function refreshWarning() {
+    function refreshWarning(selected) {
+      // Instant feedback while choosing (client-side, same 120-minute rule);
+      // the server's tableWarnings on the card remain authoritative after save.
       var conflicts = tableConflicts(row, selected);
       warning.hidden = !conflicts.length;
       warning.textContent = conflicts.length
         ? t("⚠ Table(s) " + conflicts.join(", ") + " déjà assignée(s) à une heure qui se chevauche ce soir-là. Vous pouvez quand même enregistrer.", "⚠ Table(s) " + conflicts.join(", ") + " already assigned at an overlapping time that evening. You can still save.")
         : "";
     }
-    TABLES.forEach(function (table) {
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "table-btn";
-      btn.textContent = table;
-      btn.setAttribute("aria-pressed", selected.indexOf(table) !== -1 ? "true" : "false");
-      btn.addEventListener("click", function () {
-        var i = selected.indexOf(table);
-        if (i === -1) selected.push(table); else selected.splice(i, 1);
-        selected.sort(function (a, b) { return TABLES.indexOf(a) - TABLES.indexOf(b); });
-        btn.setAttribute("aria-pressed", selected.indexOf(table) !== -1 ? "true" : "false");
-        refreshWarning();
-      });
-      grid.appendChild(btn);
-    });
+    var selector = buildTableSelector(rowTables(row), refreshWarning);
     var actions = document.createElement("div");
     actions.className = "manual-actions table-actions";
     var save = document.createElement("button");
@@ -588,11 +665,7 @@
     clear.type = "button";
     clear.className = "btn btn-ghost";
     clear.textContent = t("Tout effacer", "Clear");
-    clear.addEventListener("click", function () {
-      selected = [];
-      grid.querySelectorAll(".table-btn").forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
-      refreshWarning();
-    });
+    clear.addEventListener("click", function () { selector.clear(); });
     var cancel = document.createElement("button");
     cancel.type = "button";
     cancel.className = "btn btn-ghost";
@@ -604,8 +677,11 @@
       renderCurrent();
     });
     save.addEventListener("click", function () {
+      var selected = selector.getSelected();
       save.disabled = true;
       error.hidden = true;
+      // Tables-only PATCH: leaves status and every other field untouched.
+      // An empty array clears the assignment.
       fetch("/api/reservations/" + row.id, {
         method: "PATCH",
         credentials: "same-origin",
@@ -616,32 +692,38 @@
       }).then(function (result) {
         if (!result.ok) {
           save.disabled = false;
-          var msg = result.data && result.data.message;
           error.hidden = false;
-          error.textContent = (msg && msg[lang()]) || t("Les tables n'ont pas pu être enregistrées. Le reste de l'admin fonctionne normalement.", "Tables could not be saved. The rest of admin still works normally.");
+          error.textContent = apiErrorMessage(result.data,
+            "Les tables n'ont pas pu être enregistrées. Le reste de l'admin fonctionne normalement.",
+            "Tables could not be saved. The rest of admin still works normally.");
           showBanner(error.textContent);
           return;
         }
-        // If backend ignores tables, returned row won't match: warn, don't pretend.
         var savedRow = result.data && (result.data.reservation || result.data);
-        if (savedRow && typeof savedRow === "object" && "tables" in savedRow) {
-          var savedTables = rowTables(savedRow);
-          if (JSON.stringify(savedTables) !== JSON.stringify(selected)) {
-            save.disabled = false;
-            error.hidden = false;
-            error.textContent = t("Le serveur n'a pas conservé les tables (fonction pas encore activée côté serveur).", "The server did not keep the tables (backend not enabled yet).");
-            showBanner(error.textContent);
-            load({ forceRender: true });
-            return;
-          }
+        // If the backend ignores tables, the returned row won't match: warn, don't pretend.
+        if (savedRow && typeof savedRow === "object" && "tables" in savedRow
+            && JSON.stringify(rowTables(savedRow)) !== JSON.stringify(selected)) {
+          save.disabled = false;
+          error.hidden = false;
+          error.textContent = t("Le serveur n'a pas conservé les tables (fonction pas encore activée côté serveur).", "The server did not keep the tables (backend not enabled yet).");
+          showBanner(error.textContent);
+          load({ forceRender: true });
+          return;
         }
         tablePickerId = "";
         dataEpoch += 1;
         latestRows = latestRows.map(function (item) {
-          return item.id === row.id ? Object.assign({}, item, { tables: selected.slice() }) : item;
+          if (item.id !== row.id) return item;
+          return Object.assign({}, item, {
+            tables: selected.slice(),
+            tableWarnings: savedRow && Array.isArray(savedRow.tableWarnings) ? savedRow.tableWarnings : item.tableWarnings,
+          });
         });
         renderedFingerprint = rowsFingerprint(latestRows);
-        showBanner(t("Tables enregistrées : ", "Tables saved: ") + (selected.length ? selected.join(", ") : t("aucune", "none")));
+        var warn = savedRow ? warningsText(savedRow) : "";
+        showBanner(t("Tables enregistrées : ", "Tables saved: ")
+          + (selected.length ? selected.join(", ") : t("aucune", "none"))
+          + (warn ? " " + warn : ""));
         renderCurrent();
         load({ forceRender: true });
       }).catch(function () {
@@ -654,10 +736,8 @@
     actions.appendChild(save);
     actions.appendChild(clear);
     actions.appendChild(cancel);
-    refreshWarning();
-    wrap.appendChild(head);
-    wrap.appendChild(hint);
-    wrap.appendChild(grid);
+    refreshWarning(selector.getSelected());
+    wrap.appendChild(selector.element);
     wrap.appendChild(warning);
     wrap.appendChild(error);
     wrap.appendChild(actions);
@@ -687,6 +767,12 @@
       var tablesLine = document.createElement("p");
       tablesLine.className = "admin-tables" + (rowTables(row).length ? " has-tables" : "");
       tablesLine.textContent = tablesLabel(row);
+      var warnText = warningsText(row);
+      var warningsLine = document.createElement("p");
+      warningsLine.className = "table-warning admin-table-warning";
+      warningsLine.setAttribute("role", "status");
+      warningsLine.hidden = !warnText;
+      warningsLine.textContent = warnText;
       var submitted = document.createElement("p");
       submitted.className = "admin-submitted";
       submitted.textContent = submittedLabel(row);
@@ -745,6 +831,7 @@
       card.appendChild(title);
       card.appendChild(meta);
       card.appendChild(tablesLine);
+      card.appendChild(warningsLine);
       card.appendChild(submitted);
       card.appendChild(badges);
       card.appendChild(actions);
@@ -961,6 +1048,8 @@
     form.appendChild(field(t("Nom", "Name"), name));
     form.appendChild(field(t("Téléphone (facultatif)", "Phone (optional)"), phone));
     form.appendChild(field(t("Notes (facultatif)", "Notes (optional)"), notes));
+    var editTables = buildTableSelector(rowTables(row), null);
+    form.appendChild(editTables.element);
     form.appendChild(error);
     form.appendChild(actions);
     renderEditCalendar(form);
@@ -1006,19 +1095,22 @@
           name: nextName,
           phone: nextPhone,
           notes: notes.value.trim(),
+          tables: editTables.getSelected(),
         }),
       }).then(function (res) {
         return res.json().then(function (data) { return { ok: res.ok, data: data }; });
       }).then(function (result) {
         if (!result.ok) {
-          var msg = result.data && result.data.message;
           error.hidden = false;
-          error.textContent = msg ? msg[lang()] : t("La réservation n'a pas pu être mise à jour.", "The reservation could not be updated.");
+          error.textContent = apiErrorMessage(result.data,
+            "La réservation n'a pas pu être mise à jour.", "The reservation could not be updated.");
           return;
         }
         editingId = "";
         dataEpoch += 1;
-        showBanner(t("Réservation mise à jour.", "Reservation updated."));
+        var savedRow = result.data && result.data.reservation;
+        var warn = savedRow ? warningsText(savedRow) : "";
+        showBanner(t("Réservation mise à jour.", "Reservation updated.") + (warn ? " " + warn : ""));
         if (nextDate) {
           document.getElementById("filter-date").value = nextDate;
           syncDateButtons();
@@ -1036,7 +1128,7 @@
     return JSON.stringify(rows.slice().sort(function (a, b) {
       return String(a.id).localeCompare(String(b.id));
     }).map(function (row) {
-      return [row.id, row.status, row.date, row.time, row.partySize, row.name, row.phone, row.notes, row.source, row.confirmationCode, row.createdAt, rowTables(row)];
+      return [row.id, row.status, row.date, row.time, row.partySize, row.name, row.phone, row.notes, row.source, row.confirmationCode, row.createdAt, rowTables(row), rowWarnings(row)];
     }));
   }
 
@@ -1154,6 +1246,12 @@
         if (epoch !== dataEpoch) {
           queuedLoad = options;
           return;
+        }
+        // Authoritative allowed-table list from the staff endpoint.
+        if (Array.isArray(data.tables) && data.tables.length) {
+          var allowed = data.tables.map(function (x) { return String(x).trim().toLowerCase(); })
+            .filter(function (x, i, arr) { return x && arr.indexOf(x) === i; });
+          if (allowed.length) TABLES = allowed;
         }
         applyRows(data.reservations || [], options);
       })
@@ -1335,15 +1433,19 @@
         phone: phone,
         notes: document.getElementById("manual-notes").value.trim(),
         status: document.getElementById("manual-status").value,
+        tables: manualTables ? manualTables.getSelected() : [],
       }),
     }).then(function (res) {
       return res.json().then(function (data) { return { ok: res.ok, data: data }; });
     }).then(function (result) {
       if (!result.ok) {
-        var msg = result.data && result.data.message;
-        showManualError(msg ? msg[lang()] : t("La réservation n'a pas pu être enregistrée.", "The reservation could not be saved."));
+        showManualError(apiErrorMessage(result.data,
+          "La réservation n'a pas pu être enregistrée.", "The reservation could not be saved."));
         return;
       }
+      var created = result.data && result.data.reservation;
+      var warn = created ? warningsText(created) : "";
+      if (warn) showBanner(warn);
       closeManualForm();
       dataEpoch += 1;
       if (date) {
