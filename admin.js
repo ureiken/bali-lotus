@@ -1849,7 +1849,6 @@
     });
   });
 
-  document.getElementById("refresh-btn").addEventListener("click", function () { load({ forceRender: true }); });
   document.getElementById("filter-date").addEventListener("change", function () {
     syncDateButtons();
     knownIds = null;

@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Réservations">
 <link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/admin.css?v=20261226-no-par-heure">
+<link rel="stylesheet" href="/admin.css?v=20261226-close-bottom">
 </head>
 <body class="admin-body">
 <header class="site-header scrolled">
@@ -127,8 +127,6 @@
           <option value="cancelled">Refusée</option>
         </select>
       </label>
-      <button type="button" class="btn btn-ghost" id="refresh-btn"><span data-l="fr">Actualiser</span><span data-l="en">Refresh</span></button>
-      <button type="button" class="btn btn-ghost" id="logout-btn"><span data-l="fr">Fermer</span><span data-l="en">Sign out</span></button>
     </div>
     <p id="admin-live" class="admin-live"><span class="admin-live-dot" aria-hidden="true"></span><span id="admin-updated"></span></p>
     <p id="admin-toast" class="admin-toast" role="status" hidden></p>
@@ -140,8 +138,11 @@
     </div>
     <div id="admin-tableview" class="admin-tableview" hidden></div>
     <div id="admin-list" class="admin-list"></div>
+    <div class="admin-close-row">
+      <button type="button" class="btn btn-ghost admin-close-bottom" id="logout-btn"><span data-l="fr">Fermer</span><span data-l="en">Sign out</span></button>
+    </div>
   </section>
 </main>
-<script src="/admin.js?v=20261226-no-par-heure"></script>
+<script src="/admin.js?v=20261226-close-bottom"></script>
 </body>
 </html>

@@ -75,6 +75,8 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 .res-name .source-icon{width:22px;height:22px;border-radius:999px;margin-right:6px}
 .admin-live{display:flex;align-items:center;gap:8px;margin:-8px 0 16px;color:var(--muted);font-size:13px}
 .admin-live-dot{width:8px;height:8px;border-radius:50%;background:#9cc36b;box-shadow:0 0 0 4px rgba(156,198,107,.16)}
+.admin-close-row{display:flex;justify-content:center;margin-top:40px}
+.admin-close-bottom{min-height:40px;padding:0 18px;font-size:12px;letter-spacing:.1em;color:var(--muted);opacity:.75}
 .admin-toast{margin:0 0 16px;padding:12px 14px;border:1px solid rgba(239,90,166,.4);border-radius:14px;background:rgba(239,90,166,.1);color:var(--ink)}
 .admin-banner{margin:0 0 16px;padding:12px 14px;border:1px solid rgba(156,198,107,.55);border-radius:14px;background:rgba(156,198,107,.12);color:var(--ink)}
 .admin-card.is-new{animation:admin-new 1.8s ease}
@@ -101,7 +103,7 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 .res-error{color:var(--pink-soft)}
 .closed-note{color:var(--muted);font-family:var(--serif);font-size:22px}
 @media (min-width:760px){
-  .admin-filters{grid-template-columns:1fr auto auto;align-items:end;max-width:none}
+  .admin-filters{grid-template-columns:minmax(0,520px);align-items:end;max-width:none}
   .admin-datebar{grid-template-columns:1fr minmax(180px,240px);align-items:end}
   .kpi-card{padding:16px 12px}
   .kpi-guests{font-size:40px}
