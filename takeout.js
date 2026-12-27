@@ -784,21 +784,51 @@
     });
     renderPickupChoices();
   }
-  function validEmail(value) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim()); }
-  function validate() {
+  var orderErrorField = "";
+  function setOrderError(msg, field) {
     var err = document.getElementById("order-error");
-    var msg = "";
-    var answer = (document.getElementById("takeout-challenge-answer").value || "").trim();
-    if (cart.some(function (l) { return l.type === "tdh" && combos[l.key].needsChoice && !comboComplete(l); })) msg = t("needChoice");
-    else if (!info.name.trim()) msg = t("needName");
-    else if ((info.phone.match(/\d/g) || []).length < 10) msg = t("needPhone");
-    else if (!validEmail(info.email)) msg = t("needEmail");
-    else if (!pickupDateOpen(info.pickupDate)) msg = t("needPickupDate");
-    else if (info.pickupDate === torontoToday() && availablePickupSlots(info.pickupDate).length === 0) msg = t("noPickupToday");
-    else if (!pickupChoiceReady()) msg = t("needPickupTime");
-    else if (!challenge || !answer) msg = t("needAnswer");
-    err.textContent = msg;
+    if (!err) return;
+    orderErrorField = msg ? (field || "server") : "";
+    err.textContent = msg || "";
     err.hidden = !msg;
+  }
+  function clearOrderError() { setOrderError("", ""); }
+  function validEmail(value) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim()); }
+  function isFieldValid(field) {
+    if (field === "choice") return !cart.some(function (l) { return l.type === "tdh" && combos[l.key].needsChoice && !comboComplete(l); });
+    if (field === "name") return !!info.name.trim();
+    if (field === "phone") return (info.phone.match(/\d/g) || []).length >= 10;
+    if (field === "email") return validEmail(info.email);
+    if (field === "pickupDate") return pickupDateOpen(info.pickupDate) && !(info.pickupDate === torontoToday() && availablePickupSlots(info.pickupDate).length === 0);
+    if (field === "pickupTime") return pickupChoiceReady();
+    if (field === "answer") {
+      var ansEl = document.getElementById("takeout-challenge-answer");
+      return !!(challenge && ansEl && (ansEl.value || "").trim());
+    }
+    return true;
+  }
+  function clearOrderErrorIfValid(field) {
+    var err = document.getElementById("order-error");
+    if (!err || err.hidden) return;
+    if (orderErrorField === field) {
+      if (isFieldValid(field)) clearOrderError();
+      return;
+    }
+    if (orderErrorField === "server" && isFieldValid(field)) clearOrderError();
+  }
+  function validate() {
+    var msg = "";
+    var field = "";
+    var answer = (document.getElementById("takeout-challenge-answer").value || "").trim();
+    if (cart.some(function (l) { return l.type === "tdh" && combos[l.key].needsChoice && !comboComplete(l); })) { msg = t("needChoice"); field = "choice"; }
+    else if (!info.name.trim()) { msg = t("needName"); field = "name"; }
+    else if ((info.phone.match(/\d/g) || []).length < 10) { msg = t("needPhone"); field = "phone"; }
+    else if (!validEmail(info.email)) { msg = t("needEmail"); field = "email"; }
+    else if (!pickupDateOpen(info.pickupDate)) { msg = t("needPickupDate"); field = "pickupDate"; }
+    else if (info.pickupDate === torontoToday() && availablePickupSlots(info.pickupDate).length === 0) { msg = t("noPickupToday"); field = "pickupDate"; }
+    else if (!pickupChoiceReady()) { msg = t("needPickupTime"); field = "pickupTime"; }
+    else if (!challenge || !answer) { msg = t("needAnswer"); field = "answer"; }
+    setOrderError(msg, field);
     if (msg) {
       var focusId = !info.name.trim() ? "of-name" : (info.phone.match(/\d/g) || []).length < 10 ? "of-phone" : !validEmail(info.email) ? "of-email" : "takeout-challenge-answer";
       var f = document.getElementById(focusId); if (f && msg !== t("needChoice")) f.focus();
@@ -854,6 +884,7 @@
       '<div class="grand"><dt>' + esc(t("total")) + '</dt><dd>' + money(order.totalCents) + '</dd></div></dl>' +
       (order.pickupDate && order.pickupTime ? '<p class="confirm-pickup">' + esc(t("pickupRequested")) + " : " + esc(pickupDateLabel(order.pickupDate) + " · " + pickupTimeLabel(order.pickupTime)) + "</p>" : "");
     document.getElementById("confirm-call").textContent = t("confirmCall");
+    clearOrderError();
     box.hidden = false;
     document.getElementById("order-form").hidden = true;
   }
@@ -890,19 +921,13 @@
     renderCart();
     revalidateTakeoutAtSubmit().then(function (scheduleError) {
       if (scheduleError || !orderingOpen || !validate()) {
-        if (scheduleError) {
-          var err = document.getElementById("order-error");
-          err.textContent = scheduleError;
-          err.hidden = false;
-        }
+        if (scheduleError) setOrderError(scheduleError, "pickupDate");
         releaseTakeoutSubmit();
         return;
       }
       postTakeoutOrder();
     }).catch(function () {
-      var err = document.getElementById("order-error");
-      err.textContent = t("sendFail");
-      err.hidden = false;
+      setOrderError(t("sendFail"), "server");
       releaseTakeoutSubmit();
     });
   }
@@ -933,9 +958,7 @@
       .then(function (result) {
         if (!result.ok) {
           var message = result.data && result.data.message;
-          var err = document.getElementById("order-error");
-          err.textContent = message ? (message[lang()] || message.fr) : t("sendFail");
-          err.hidden = false;
+          setOrderError(message ? (message[lang()] || message.fr) : t("sendFail"), "server");
           resetChallengeRetries();
           loadChallenge();
           return;
@@ -943,11 +966,10 @@
         cart = [];
         saveCart();
         showConfirm(result.data.order);
+        renderTakeoutMenu();
       })
       .catch(function () {
-        var err = document.getElementById("order-error");
-        err.textContent = t("sendFail");
-        err.hidden = false;
+        setOrderError(t("sendFail"), "server");
         resetChallengeRetries();
         loadChallenge();
       })
@@ -982,11 +1004,22 @@
   document.getElementById("cart-bar").addEventListener("click", openCart);
   document.getElementById("cart-close").addEventListener("click", closeCart);
   document.getElementById("cart-backdrop").addEventListener("click", closeCart);
-  document.getElementById("cart-clear").addEventListener("click", function () { cart = []; saveCart(); renderAll(); });
+  document.getElementById("cart-clear").addEventListener("click", function () { cart = []; saveCart(); clearOrderError(); renderAll(); });
   document.getElementById("combo-cancel").addEventListener("click", closeCombo);
   document.getElementById("combo-close").addEventListener("click", closeCombo);
   document.getElementById("combo-list").addEventListener("change", function (e) {
     if (e.target && e.target.name === "combo-choice") syncComboRice(true);
+    var er = document.getElementById("combo-error");
+    if (er && !er.hidden) {
+      var msg = er.textContent;
+      if ((msg === t("needSoup") && document.querySelector('#combo-list input[name="combo-soup"]:checked')) ||
+          (msg === t("needSoup2") && document.querySelector('#combo-list input[name="combo-soup2"]:checked')) ||
+          (msg === t("needChoice") && document.querySelector('#combo-list input[name="combo-choice"]:checked')) ||
+          (msg === t("needRice") && document.querySelector('#combo-list input[name="combo-rice"]:checked'))) {
+        er.hidden = true;
+        er.textContent = "";
+      }
+    }
     resetComboDialogScroll();
     requestAnimationFrame(resetComboDialogScroll);
     setTimeout(resetComboDialogScroll, 0);
@@ -1047,29 +1080,46 @@
     } else {
       addLine("tdh", comboTarget.key, choice, soup, rice, soup2);
     }
+    clearOrderErrorIfValid("choice");
     closeCombo();
   });
 
   ["name", "phone", "email", "note"].forEach(function (f) {
     var el = document.getElementById("of-" + f);
-    el.addEventListener("input", function () { info[f] = el.value; saveInfo(); });
+    var onEdit = function () {
+      info[f] = el.value;
+      saveInfo();
+      if (f !== "note") clearOrderErrorIfValid(f);
+    };
+    el.addEventListener("input", onEdit);
+    el.addEventListener("change", onEdit);
   });
   ["pickup-date", "pickup-time"].forEach(function (f) {
     var el = document.getElementById("of-" + f);
     if (!el) return;
     el.addEventListener("change", function () {
-      info[f === "pickup-date" ? "pickupDate" : "pickupTime"] = el.value;
+      var key = f === "pickup-date" ? "pickupDate" : "pickupTime";
+      info[key] = el.value;
       if (f === "pickup-date") {
         pickupDateChosen = true;
         renderPickupChoices();
         renderCart();
       }
+      clearOrderErrorIfValid(key);
+      if (f === "pickup-date") clearOrderErrorIfValid("pickupTime");
       saveInfo();
     });
   });
+  var challengeAns = document.getElementById("takeout-challenge-answer");
+  if (challengeAns) {
+    var onAnsEdit = function () { clearOrderErrorIfValid("answer"); };
+    challengeAns.addEventListener("input", onAnsEdit);
+    challengeAns.addEventListener("change", onAnsEdit);
+  }
   document.getElementById("order-form").addEventListener("submit", submitOrder);
   document.getElementById("takeout-challenge-refresh").addEventListener("click", function () {
     resetChallengeRetries();
+    if (orderErrorField === "answer" || orderErrorField === "server") clearOrderError();
     loadChallenge();
   });
   document.getElementById("new-order").addEventListener("click", function () {
