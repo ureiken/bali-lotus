@@ -274,6 +274,14 @@
     return torontoClock().time;
   }
 
+  // Last online slot by day: Wednesday, Thursday and Sunday close at 9 PM (last slot 19:00);
+  // Friday and Saturday close at 10 PM (last slot 20:00). The server enforces the same rule.
+  function lastOnlineSlot(dateStr) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || "")) return "20:00";
+    var day = weekdayIndex(dateStr);
+    return day === 5 || day === 6 ? "20:00" : "19:00";
+  }
+
   function isDiningDay(dateStr) {
     if (!dateStr || HOLIDAYS[dateStr]) return false;
     var day = weekdayIndex(dateStr);
@@ -619,7 +627,10 @@
       .then(function (res) { return res.json(); })
       .then(function (data) {
         if (state.date !== requested) return;
-        state.slots = (data.slots || []).filter(function (slot) { return slot <= "20:00"; });
+        var lastSlot = lastOnlineSlot(requested);
+        state.slots = (data.slots || []).filter(function (slot) { return slot <= lastSlot; });
+        // If a previously selected time is no longer offered for this date, clear it.
+        if (state.time && state.slots.indexOf(state.time) === -1) state.time = "";
         state.closed = !!data.closed || !state.slots.length;
         state.reason = data.reason || (state.slots.length ? null : "weekly_closed");
         if (data.reason === "blocked_date" || data.reason === "date_blocked") { state.closed = true; if (data.guestMessage != null) blockedDates[requested] = data.guestMessage || ""; renderCalendar(); }
