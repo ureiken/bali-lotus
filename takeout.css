@@ -147,6 +147,9 @@ body.combo-open{overflow:hidden}
 .combo-included li{margin:2px 0}
 .combo-opt{position:relative;display:flex;align-items:center;gap:12px;padding:10px 10px;border-radius:10px;cursor:pointer;color:var(--ink)}
 .combo-name{color:var(--ink)}
+.combo-name{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.combo-rice-tag{margin-left:auto;flex:0 0 auto;white-space:nowrap;font-size:14px;color:var(--gold-soft)}
+.combo-rice-tag.is-included{color:var(--muted-2, var(--gold-soft))}
 .combo-opt:hover{background:rgba(255,255,255,.04)}
 .combo-opt input{position:absolute;left:12px;top:50%;width:1px;height:1px;margin:-0.5px 0 0;opacity:0;pointer-events:none}
 .combo-radio{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line-strong);flex:0 0 auto;position:relative}

@@ -60,12 +60,32 @@ window.BL_CONFIG = {
     riceRequiredMixtes: ["Poulet Général Tao", "Brochettes combinées", "Délice thaïlandais"]
   },
 
+  // Riz des tables d'hôte et du Souper Gastronomique / table d'hôte and Gourmet Dinner rice.
+  // Inclus sans frais : Riz blanc à la vapeur, Vermicelle de riz.
+  // Included at no charge: steamed white rice, rice vermicelli.
+  // otherRice: "extra"  = les autres riz ci-dessous sont offerts avec le supplément indiqué.
+  // otherRice: "remove" = seuls les riz inclus sont offerts (pas de supplément).
+  // otherRice: "extra"  = the other rices below are offered for the surcharge shown.
+  // otherRice: "remove" = only the included rices are offered (no surcharge).
+  // Suppléments confirmés par Bun (27 déc. 2026). Un riz absent de cette liste n'est pas offert.
+  // Surcharges confirmed by Bun (Dec 27, 2026). A rice missing from this list is not offered.
+  comboRice: {
+    included: ["Riz blanc à la vapeur", "Vermicelle de riz"],
+    otherRice: "extra",
+    extraPrices: {
+      "Riz thaïlandais": "3,95",
+      "Riz vietnamien": "3,95",
+      "Riz cambodgien": "5,95",
+      "Riz végétarien": "7,95"
+    }
+  },
+
   // Autres tables d'hôte avec un choix explicite au menu. Souper du Roi et Spécial du chef restent fixes.
   // Other table d'hôte dinners with an explicit menu choice. King's Dinner and Chef's Special stay fixed.
   tableDhoteChoices: {
     "tdh-0": {
       soups: 0,
-      rice: false,
+      rice: true,
       mains: [
         { key: "mandarin-brochettes-poulet", name: ["Brochettes orientales (poulet)", "Oriental skewers (chicken)"] },
         { key: "mandarin-porc-kirirom", name: ["Porc Kirirom", "Kirirom Pork"] },
@@ -73,8 +93,7 @@ window.BL_CONFIG = {
       ],
       included: [
         ["Soupe du jour", "Soup of the day"],
-        ["Rouleaux impériaux (2)", "Imperial rolls (2)"],
-        ["Riz blanc", "White rice"]
+        ["Rouleaux impériaux (2)", "Imperial rolls (2)"]
       ]
     },
     "tdh-4": {
