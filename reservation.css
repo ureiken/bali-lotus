@@ -1,4 +1,4 @@
-.reservation{background:radial-gradient(ellipse 60% 40% at 50% 0%,rgba(239,90,166,.12),transparent 70%),var(--bg);padding-bottom:180px}
+.reservation{background:radial-gradient(ellipse 60% 40% at 50% 0%,rgba(239,90,166,.12),transparent 70%),var(--bg)}
 [hidden]{display:none !important}
 button.btn{cursor:pointer;font-family:inherit}
 button.btn-ghost{background:transparent;color:var(--ink)}
