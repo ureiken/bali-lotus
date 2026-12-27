@@ -87,11 +87,29 @@ function slotsForDate(dateStr) {
   if (!["Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].includes(day)) {
     return { ok: true, closed: true, reason: "weekly_closed", slots: [] };
   }
+  // Last online reservation slot depends on the day:
+  // Wednesday, Thursday and Sunday close at 9 PM -> last slot 7:00 PM.
+  // Friday and Saturday close at 10 PM -> last slot 8:00 PM.
+  // Staff/manual reservations (isManualSlot) are not limited by this.
+  const lastSlot = lastOnlineSlotForWeekday(day);
   const slots = [];
-  for (let minutes = 17 * 60; minutes <= toMinutes("20:00"); minutes += 30) {
+  for (let minutes = 17 * 60; minutes <= toMinutes(lastSlot); minutes += 30) {
     slots.push(fromMinutes(minutes));
   }
-  return { ok: true, closed: false, reason: null, slots, weekday: day };
+  return { ok: true, closed: false, reason: null, slots, weekday: day, lastSlot };
+}
+
+function lastOnlineSlotForWeekday(day) {
+  return day === "Friday" || day === "Saturday" ? "20:00" : "19:00";
+}
+
+// True when the date is an open day but the time is after that day's last online slot,
+// e.g. 19:30 or 20:00 on a Wednesday, Thursday or Sunday.
+function isAfterLastOnlineSlot(dateStr, timeStr) {
+  if (!/^\d{2}:\d{2}$/.test(timeStr)) return false;
+  const info = slotsForDate(dateStr);
+  if (!info.ok || info.closed) return false;
+  return timeStr > info.lastSlot;
 }
 
 function isBookableSlot(dateStr, timeStr, now = new Date()) {
@@ -1339,6 +1357,16 @@ async function createReservation(env, req, ctx) {
   }
   if (time > "20:00" || !isBookableSlot(date, time, now)) {
     await auditReject("invalid_slot");
+    if (isAfterLastOnlineSlot(date, time)) {
+      return json(400, {
+        error: "invalid_slot",
+        field: "time",
+        message: {
+          fr: "Le mercredi, le jeudi et le dimanche, la dernière réservation en ligne est à 19 h 00. Le vendredi et le samedi, elle est à 20 h 00. Veuillez choisir une heure plus tôt.",
+          en: "On Wednesday, Thursday and Sunday, the last online reservation is at 7:00 PM. On Friday and Saturday, it is at 8:00 PM. Please choose an earlier time.",
+        },
+      });
+    }
     return json(400, {
       error: "invalid_slot",
       message: {
@@ -2489,4 +2517,8 @@ export {
   writeRequestAudit,
   getAdminAlertRecipients,
   hasUrlLikeText,
+  slotsForDate,
+  isBookableSlot,
+  isManualSlot,
+  isAfterLastOnlineSlot,
 };
