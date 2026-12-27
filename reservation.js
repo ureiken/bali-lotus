@@ -212,9 +212,11 @@
   }
 
   function formatTime(hhmm) {
-    var bits = hhmm.split(":");
-    var h = Number(bits[0]);
-    var m = bits[1];
+    if (typeof hhmm !== "string") return "";
+    var match = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+    if (!match) return "";
+    var h = Number(match[1]);
+    var m = match[2];
     if (lang() === "fr") return h + " h " + m;
     var suffix = h >= 12 ? "PM" : "AM";
     var hour = h % 12 || 12;
@@ -460,6 +462,8 @@
       if (turnstileTries++ < 100) setTimeout(function () { renderTurnstile(force); }, 150);
       return;
     }
+    // Script is available: give later renders a fresh retry budget.
+    turnstileTries = 0;
     var current = lang();
     if (!force && turnstileWidgetId !== null && turnstileLang === current) return;
     if (turnstileWidgetId !== null) {
@@ -489,6 +493,8 @@
 
   function resetTurnstile() {
     turnstileToken = "";
+    turnstileTries = 0;
+    if (els.turnstile && turnstileWidgetId === null) renderTurnstile(true);
     if (window.turnstile && turnstileWidgetId !== null) {
       try { window.turnstile.reset(turnstileWidgetId); } catch (e) {}
     }
@@ -723,11 +729,69 @@
     if (nationalDigits(this.value).length === 10) this.value = formatted;
   });
 
+  var bookingSubmitting = false;
+  function setBookingBusy(busy) {
+    bookingSubmitting = busy;
+    els.submit.disabled = busy || !!state.closed;
+    els.submit.setAttribute("aria-busy", busy ? "true" : "false");
+  }
+
+  function refreshBlockedDates() {
+    return fetch("/api/blocked-dates")
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        if (!data) return;
+        var rows = data.blockedDates || data.dates || data.rows || [];
+        rows.forEach(function (row) {
+          var d = typeof row === "string" ? row : row && row.date;
+          if (d) blockedDates[d] = (row && (row.guestMessage || row.guest_message)) || "";
+        });
+      })
+      .catch(function () {});
+  }
+
+  // Re-check cutoff, closed days, blocked dates, booking window and slot freshness right at submit time.
+  function revalidateBookingAtSubmit() {
+    return refreshBlockedDates().then(function () {
+      if (!state.date) return { ok: false, reason: "date" };
+      if (isClosedDay(state.date)) {
+        var reason = Object.prototype.hasOwnProperty.call(blockedDates, state.date) ? "blocked_date"
+          : (state.date === torontoToday() && torontoNowTime() >= "17:00") ? "same_day_cutoff"
+          : !isDiningDay(state.date) ? (HOLIDAYS[state.date] ? "holiday" : "weekly_closed")
+          : state.date < torontoToday() ? "past"
+          : state.date > maxOnlineDate() ? "too_far_ahead" : "weekly_closed";
+        state.closed = true;
+        state.reason = reason;
+        return { ok: false, reason: reason, message: closedMessage(reason, state.date) };
+      }
+      if (!state.time || (state.date === torontoToday() && state.time <= torontoNowTime())) {
+        return { ok: false, reason: "time", message: t("Cette heure n'est plus disponible. Veuillez en choisir une autre.", "That time is no longer available. Please choose another time.") };
+      }
+      return fetch("/api/availability?date=" + encodeURIComponent(state.date))
+        .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+        .then(function (result) {
+          var data = result.data || {};
+          if (!result.ok || data.closed || !(data.slots || []).includes(state.time) || state.time > "20:00") {
+            var reason = data.reason || "weekly_closed";
+            state.closed = !!data.closed;
+            state.reason = reason;
+            return { ok: false, reason: reason, message: closedMessage(reason, state.date) || t("Cette date ou cette heure n'est pas disponible.", "That date or time is not available.") };
+          }
+          state.closed = false;
+          state.reason = null;
+          return { ok: true };
+        })
+        .catch(function () {
+          return { ok: false, reason: null, message: t("Impossible de vérifier la disponibilité. Réessayez.", "Could not check availability. Please try again.") };
+        });
+    });
+  }
+
   function sendBooking() {
     var name = document.getElementById("res-name").value.trim();
     var phone = formatPhoneDisplay(document.getElementById("res-phone").value);
     var token = turnstileToken;
-    els.submit.disabled = true;
+    setBookingBusy(true);
     track("reservation_submit", funnelParams());
     fetch("/api/reservations", {
       method: "POST",
@@ -781,33 +845,54 @@
         track("reservation_error", funnelParams({ error_code: "network" }));
         showError(t("La réservation n'a pas pu être enregistrée.", "The reservation could not be saved."));
         resetTurnstile();
+      })
+      .then(function () {
+        if (!state.reservation) setBookingBusy(false);
       });
   }
 
   els.form.addEventListener("submit", function (e) {
     e.preventDefault();
     showError("");
+    if (bookingSubmitting) return;
     if (!state.party || state.party === "5+") return;
-    if (state.closed) {
+    turnstileTries = 0;
+    setBookingBusy(true);
+    revalidateBookingAtSubmit().then(function (check) {
+      if (!check.ok) {
+        setBookingBusy(false);
+        clearFieldErrors();
+        showError(check.message || closedMessage(check.reason, state.date));
+        renderCalendar();
+        renderSlots();
+        return;
+      }
+      if (state.closed) {
+        setBookingBusy(false);
+        clearFieldErrors();
+        showError(closedMessage(state.reason, state.date));
+        return;
+      }
+      var errors = [];
+      if (!state.date) errors.push({ field: "date", key: "date" });
+      if (!state.time) errors.push({ field: "time", key: "time" });
+      var name = document.getElementById("res-name").value.trim();
+      var phone = document.getElementById("res-phone").value.trim();
+      if (name.length < 2) errors.push({ field: "name", key: "name" });
+      if (!phone) errors.push({ field: "phone", key: "phone-missing" });
+      else if (nationalDigits(phone).length !== 10) errors.push({ field: "phone", key: "phone-invalid" });
+      if (!turnstileToken) errors.push({ field: "verification", key: "verification-missing" });
+      if (errors.length) {
+        setBookingBusy(false);
+        showFieldErrors(errors);
+        return;
+      }
       clearFieldErrors();
-      showError(closedMessage(state.reason, state.date));
-      return;
-    }
-    var errors = [];
-    if (!state.date) errors.push({ field: "date", key: "date" });
-    if (!state.time) errors.push({ field: "time", key: "time" });
-    var name = document.getElementById("res-name").value.trim();
-    var phone = document.getElementById("res-phone").value.trim();
-    if (name.length < 2) errors.push({ field: "name", key: "name" });
-    if (!phone) errors.push({ field: "phone", key: "phone-missing" });
-    else if (nationalDigits(phone).length !== 10) errors.push({ field: "phone", key: "phone-invalid" });
-    if (!turnstileToken) errors.push({ field: "verification", key: "verification-missing" });
-    if (errors.length) {
-      showFieldErrors(errors);
-      return;
-    }
-    clearFieldErrors();
-    sendBooking();
+      sendBooking();
+    }).catch(function () {
+      setBookingBusy(false);
+      showError(t("La réservation n'a pas pu être enregistrée.", "The reservation could not be saved."));
+    });
   });
 
   new MutationObserver(function () {

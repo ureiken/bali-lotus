@@ -86,13 +86,21 @@ body.takeout-mode main > section:not(.takeout),body.takeout-mode .site-footer{di
 .order-form[hidden]{display:none}
 .order-form h4{margin:0 0 10px;font-family:var(--serif);font-size:22px;font-weight:500}
 .order-form label{display:block;font-size:14px;color:var(--muted);margin-bottom:10px}
-.order-form input,.order-form textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:11px 12px;border-radius:10px;border:1px solid var(--line-strong);background:var(--bg-3);color:var(--ink);font:inherit;font-size:16px;color-scheme:dark}
-.order-form input:focus,.order-form textarea:focus{outline:none;border-color:var(--pink)}
+.order-form input,.order-form textarea,.order-form select{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:11px 12px;border-radius:10px;border:1px solid var(--line-strong);background:var(--bg-3);color:var(--ink);font:inherit;font-size:16px;color-scheme:dark}
+.order-form input:focus,.order-form textarea:focus,.order-form select:focus{outline:none;border-color:var(--pink)}
+.confirm-pickup{margin:10px 0 0;color:var(--gold-soft)}
 .order-error{color:#ff8fbf;font-size:14px;margin:6px 0}
 .order-error[hidden]{display:none}
 .send-order{display:block;width:100%;box-sizing:border-box;text-align:center;margin-top:8px}
 .send-order[aria-disabled="true"]{opacity:.5;pointer-events:none}
 .send-hint{font-size:13px;color:var(--muted-2);text-align:center;margin:8px 0 0;line-height:1.45}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.order-confirm{margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
+.order-confirm[hidden]{display:none}
+.order-confirm h3{margin:0 0 8px;font-family:var(--serif);font-size:26px;font-weight:500}
+.order-code{margin:0 0 12px;font-size:28px;letter-spacing:.04em;color:var(--pink-soft);font-weight:500}
+.confirm-call{margin:12px 0;color:var(--ink);line-height:1.45}
+.order-confirm .btn{width:100%}
 .cart-clear{display:block;margin:14px auto 0}
 .cart-clear[hidden]{display:none}
 
@@ -117,16 +125,27 @@ body.takeout-mode main > section:not(.takeout),body.takeout-mode .site-footer{di
 }
 @media (min-width:1000px){.cart-bar{display:none}}
 
-/* combo dialog */
-.combo-dialog{width:min(94vw,620px);max-height:88vh;padding:0;border:1px solid var(--line-strong);border-radius:18px;background:var(--bg-2);color:var(--ink);overflow:hidden}
-.combo-dialog::backdrop{background:rgba(0,0,0,.7)}
-.combo-dialog[open]{display:flex;flex-direction:column}
+/* combo dialog
+   Keep the native dialog as display:block when open. display:flex on <dialog>
+   can leave only the dark backdrop visible, with the options unpainted. */
+.combo-dialog{position:fixed;inset:0;width:min(94vw,620px);max-width:min(94vw,620px);height:fit-content;max-height:min(88vh,820px);margin:auto;padding:0;border:1px solid var(--line-strong);border-radius:18px;background:var(--bg-2);color:var(--ink);overflow:hidden}
+.combo-dialog:not([open]){display:none}
+.combo-dialog[open]{display:block}
+.combo-dialog::backdrop{background:rgba(0,0,0,.72)}
+.combo-panel{display:flex;flex-direction:column;max-height:min(88vh,820px);min-height:0;background:var(--bg-2);color:var(--ink)}
 .combo-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 20px 12px;border-bottom:1px solid var(--line)}
-.combo-head .kicker{margin:0}
+.combo-head .kicker{margin:0;color:var(--gold-soft)}
 .combo-head h3{margin:2px 0 0;font-family:var(--serif);font-size:26px;font-weight:500;color:var(--gold-soft)}
-.combo-list{overflow:auto;padding:6px 20px 12px;flex:1}
+.combo-close{width:38px;height:38px;border-radius:50%;border:1px solid var(--line-strong);background:transparent;color:var(--ink);font-size:24px;line-height:1;cursor:pointer;flex:0 0 auto}
+.combo-list{overflow:auto;padding:6px 20px 12px;flex:1 1 auto;min-height:180px;max-height:min(62vh,560px);color:var(--ink)}
 .combo-group h4{margin:14px 0 6px;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);font-weight:500}
-.combo-opt{display:flex;align-items:center;gap:12px;padding:10px 10px;border-radius:10px;cursor:pointer}
+.combo-group[hidden]{display:none}
+.combo-included{margin:14px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;color:var(--gold-soft)}
+.combo-included strong{display:block;margin-bottom:6px;font-weight:500}
+.combo-included ul{margin:0;padding-left:18px}
+.combo-included li{margin:2px 0}
+.combo-opt{display:flex;align-items:center;gap:12px;padding:10px 10px;border-radius:10px;cursor:pointer;color:var(--ink)}
+.combo-name{color:var(--ink)}
 .combo-opt:hover{background:rgba(255,255,255,.04)}
 .combo-opt input{position:absolute;opacity:0;pointer-events:none}
 .combo-radio{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line-strong);flex:0 0 auto;position:relative}
@@ -134,8 +153,9 @@ body.takeout-mode main > section:not(.takeout),body.takeout-mode .site-footer{di
 .combo-opt input:checked + .combo-radio::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--pink)}
 .combo-opt input:focus-visible + .combo-radio{outline:2px solid var(--gold-soft);outline-offset:2px}
 .combo-opt:has(input:checked){background:rgba(239,90,166,.12)}
-.combo-foot{display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:12px 20px;border-top:1px solid var(--line)}
+.combo-foot{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;padding:12px 20px;border-top:1px solid var(--line)}
 .combo-foot .order-error{margin:0 auto 0 0}
+.combo-foot .btn{min-height:44px;padding:0 18px}
 
 /* hours */
 .hours-wrap{max-width:680px}
@@ -214,3 +234,6 @@ html:not(.takeout-on) #takeout,html:not(.takeout-on) #cart-bar,html:not(.takeout
 .holiday-note[hidden]{display:none}
 .holiday-note p{margin:4px 0}
 .holiday-note .holiday-title{font-family:var(--serif);font-size:22px;color:var(--gold-soft);margin-bottom:6px}
+.takeout-closed{margin:16px auto 0;max-width:640px;border:1px solid var(--pink);border-radius:16px;padding:14px 18px;color:var(--ink);background:rgba(239,90,166,.12)}
+.takeout-closed[hidden],.takeout-test-banner[hidden]{display:none}
+.takeout-test-banner{margin:12px auto 0;color:var(--muted);font-size:13px;letter-spacing:.02em}

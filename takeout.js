@@ -13,15 +13,28 @@
       choose: "Choisir", cart: "Votre commande", viewCart: "Voir la commande", items: "article", itemsP: "articles",
       empty: "Votre commande est vide. Ajoutez des plats du menu.",
       subtotal: "Sous-total", gst: "TPS (5 %)", qst: "TVQ (9,975 %)", total: "Total",
-      details: "Vos coordonnées", name: "Nom", phone: "Téléphone", pickup: "Heure de ramassage", note: "Note (facultatif)",
+      details: "Vos coordonnées", name: "Nom", phone: "Téléphone", email: "Courriel", note: "Note (facultatif)",
       notePh: "Allergies, préférences, sans oignons…",
-      send: "Envoyer la commande par texto",
-      sendHint: "Votre application de messagerie s'ouvrira avec la commande déjà écrite. Vous n'avez qu'à appuyer sur Envoyer.",
+      send: "Envoyer la commande",
+      sendHint: "La commande reste en attente jusqu'à votre appel au 418 656-6667. Paiement sur place au ramassage.",
       clear: "Vider la commande", close: "Fermer", back: "Retour au site",
-      comboTitle: "Choisissez votre plat", comboLead: "Un plat de votre choix pour",
-      comboFor: "Plat choisi", change: "Modifier", missingChoice: "Choix du plat à faire",
+      comboTitle: "Composez votre souper", comboLead: "Un plat de votre choix pour",
+      comboFor: "Choix", change: "Modifier", missingChoice: "Choix du souper à faire",
+      soupStep: "Soupe", soup1Step: "Soupe 1", soup2Step: "Soupe 2", mainStep: "Plat principal", riceStep: "Riz",
+      includedRoll: "Inclus : Rouleau impérial", included: "Inclus",
+      needSoup: "Veuillez choisir une soupe.", needSoup2: "Veuillez choisir une deuxième soupe.", needRice: "Veuillez choisir un riz.",
       needName: "Veuillez indiquer votre nom.", needPhone: "Veuillez indiquer un numéro de téléphone valide.",
-      needPickup: "Veuillez indiquer l'heure de ramassage.", needChoice: "Veuillez choisir le plat de votre table d'hôte.",
+      needEmail: "Veuillez indiquer un courriel valide.", needAnswer: "Veuillez répondre à la question de vérification.",
+      needChoice: "Veuillez choisir le plat de votre table d'hôte.",
+      needPickupDate: "Veuillez choisir une date de ramassage ouverte.",
+      needPickupTime: "Veuillez choisir une heure de ramassage entre 17 h et 20 h.",
+      noPickupToday: "Aucune heure disponible aujourd'hui — veuillez choisir une prochaine journée d'ouverture",
+      pickupRequested: "Ramassage demandé",
+      sending: "Envoi…", sendFail: "La commande n'a pas pu être envoyée. Réessayez ou appelez le 418 656-6667.",
+      confirmCall: "Appelez le 418 656-6667 avec votre numéro de commande pour confirmer. La cuisine commence seulement après la confirmation. Paiement sur place au ramassage.",
+      closedCutoff: "La commande en ligne pour aujourd'hui est fermée après 17 h. Pour commander pour emporter, veuillez appeler le 418 656-6667.",
+      closedToday: "La commande en ligne est fermée aujourd'hui. Pour commander pour emporter, veuillez appeler le 418 656-6667.",
+      newOrder: "Nouvelle commande", challengeWait: "Chargement de la vérification…",
       taxesNote: "Prix du menu, avant taxes.", combo: "Table d'hôte",
       optLegend: "Choix"
     },
@@ -30,15 +43,28 @@
       choose: "Choose", cart: "Your order", viewCart: "View order", items: "item", itemsP: "items",
       empty: "Your order is empty. Add dishes from the menu.",
       subtotal: "Subtotal", gst: "GST (5%)", qst: "QST (9.975%)", total: "Total",
-      details: "Your details", name: "Name", phone: "Phone", pickup: "Pickup time", note: "Note (optional)",
+      details: "Your details", name: "Name", phone: "Phone", email: "Email", note: "Note (optional)",
       notePh: "Allergies, preferences, no onions…",
-      send: "Send order by text",
-      sendHint: "Your texting app will open with the order already written. Just tap Send.",
+      send: "Submit order",
+      sendHint: "The order stays pending until you call 418 656-6667. Pay at pickup.",
       clear: "Clear order", close: "Close", back: "Back to site",
-      comboTitle: "Choose your dish", comboLead: "A dish of your choice for",
-      comboFor: "Chosen dish", change: "Change", missingChoice: "Dish choice needed",
+      comboTitle: "Build your dinner", comboLead: "A dish of your choice for",
+      comboFor: "Choices", change: "Change", missingChoice: "Dinner choices needed",
+      soupStep: "Soup", soup1Step: "Soup 1", soup2Step: "Soup 2", mainStep: "Main dish", riceStep: "Rice",
+      includedRoll: "Included: Imperial Roll", included: "Included",
+      needSoup: "Please choose a soup.", needSoup2: "Please choose a second soup.", needRice: "Please choose a rice.",
       needName: "Please enter your name.", needPhone: "Please enter a valid phone number.",
-      needPickup: "Please enter a pickup time.", needChoice: "Please choose the dish for your table d'hôte.",
+      needEmail: "Please enter a valid email.", needAnswer: "Please answer the verification question.",
+      needChoice: "Please choose the dish for your table d'hôte.",
+      needPickupDate: "Please choose an open pickup date.",
+      needPickupTime: "Please choose a pickup time between 5:00 PM and 8:00 PM.",
+      noPickupToday: "No pickup times left today — please choose an upcoming open day",
+      pickupRequested: "Requested pickup",
+      sending: "Sending…", sendFail: "The order could not be sent. Try again or call 418 656-6667.",
+      confirmCall: "Call 418 656-6667 with your order number to confirm. The kitchen starts only after confirmation. Pay at pickup.",
+      closedCutoff: "Online ordering for today is closed after 5:00 PM. To place a takeout order, please call 418 656-6667.",
+      closedToday: "Online ordering is closed today. To place a takeout order, please call 418 656-6667.",
+      newOrder: "New order", challengeWait: "Loading the check…",
       taxesNote: "Menu prices, before taxes.", combo: "Table d'hôte",
       optLegend: "Options"
     }
@@ -70,31 +96,160 @@
     });
   });
   M.tabledhote.forEach(function (td, i) {
-    combos["tdh-" + i] = { name: td.n[0].trim(), price: cents(td.p), t: td, needsChoice: td.lines.some(function (ln) { return ln[0].trim() === "Un plat de votre choix"; }) };
+    var key = "tdh-" + i;
+    combos[key] = { name: td.n[0].trim(), price: cents(td.p), t: td, needsChoice: key === "tdh-1" || !!(CFG.tableDhoteChoices && CFG.tableDhoteChoices[key]) };
   });
 
-  function comboChoices() {
+  function comboRules() {
     var cc = CFG.comboChoice || {};
-    var allowed = cc.allowedCategories || M.categories.map(function (c) { return c.id; }).filter(function (id) { return id !== "desserts"; });
-    var excluded = (cc.excludedDishes || []).map(function (s) { return String(s).trim().toLowerCase(); });
-    return M.categories.filter(function (c) { return allowed.indexOf(c.id) !== -1; }).map(function (c) {
-      var list = [];
+    return {
+      soupCategory: cc.soupCategory || "soupes",
+      mainCategories: cc.mainCategories || ["mixtes", "poulet", "boeuf", "porc", "crevettes"],
+      riceCategory: cc.riceCategory || "riz",
+      riceRequiredMixtes: (cc.riceRequiredMixtes || []).map(function (s) { return normalizeDishName(s); })
+    };
+  }
+  function keysForCategories(ids) {
+    var list = [];
+    M.categories.forEach(function (c) {
+      if (ids.indexOf(c.id) === -1) return;
       c.items.forEach(function (it, i) {
-        if (excluded.indexOf(it.n[0].trim().toLowerCase()) !== -1) return;
         var base = c.id + "-" + i;
         if (it.opts) it.opts.forEach(function (o, j) { if (dishes[base + "-" + j]) list.push(base + "-" + j); });
         else if (dishes[base]) list.push(base);
       });
-      return { cat: c, keys: list };
-    }).filter(function (g) { return g.keys.length; });
+    });
+    return list;
+  }
+  function normalizeDishName(name) {
+    return String(name || "").trim().toLowerCase().replace(/\b(?:pnom|phom)\s+penh\b/g, "phnom penh");
+  }
+  function dishBaseName(key) {
+    var d = dishes[key];
+    if (!d) return "";
+    return normalizeDishName(d.item && d.item.n ? d.item.n[0] : d.name);
+  }
+  function mainNeedsRice(key) {
+    var d = dishes[key];
+    if (!d) return false;
+    if (d.cat !== "mixtes") return true;
+    return comboRules().riceRequiredMixtes.indexOf(dishBaseName(key)) !== -1;
+  }
+  function dishLabel(key) {
+    var d = dishes[key];
+    if (!d) return "";
+    var L = lang() === "fr" ? 0 : 1;
+    if (d.opt) return d.item.n[L].trim() + " – " + d.opt.n[L].trim();
+    return d.item.n[L].trim();
+  }
+  function comboProfile(key) {
+    if (key === "tdh-1") return { kind: "gastronomique" };
+    return (CFG.tableDhoteChoices && CFG.tableDhoteChoices[key]) || null;
+  }
+  function mandarinMain(key) {
+    var profile = comboProfile("tdh-0");
+    var mains = (profile && profile.mains) || [];
+    for (var i = 0; i < mains.length; i++) if (mains[i].key === key) return mains[i];
+    return null;
+  }
+  function includedText(profile) {
+    var L = lang() === "fr" ? 0 : 1;
+    return ((profile && profile.included) || []).map(function (item) { return item[L]; }).join(", ");
+  }
+  function comboSummary(line) {
+    if (!line) return "";
+    var profile = comboProfile(line.key);
+    if (!profile) return "";
+    if (profile.kind === "gastronomique") {
+      var gastro = [];
+      if (line.soup && dishes[line.soup]) gastro.push(t("soupStep") + " : " + dishLabel(line.soup));
+      gastro.push(t("includedRoll"));
+      if (line.choice && dishes[line.choice]) gastro.push(t("mainStep") + " : " + dishLabel(line.choice));
+      if (line.rice && dishes[line.rice]) gastro.push(t("riceStep") + " : " + dishLabel(line.rice));
+      return gastro.join(" · ");
+    }
+    var parts = [];
+    if (profile.soups >= 1 && line.soup && dishes[line.soup]) parts.push((profile.soups > 1 ? t("soup1Step") : t("soupStep")) + " : " + dishLabel(line.soup));
+    if (profile.soups >= 2 && line.soup2 && dishes[line.soup2]) parts.push(t("soup2Step") + " : " + dishLabel(line.soup2));
+    if (includedText(profile)) parts.push(t("included") + " : " + includedText(profile));
+    var main = mandarinMain(line.choice);
+    if (main) parts.push(t("mainStep") + " : " + main.name[lang() === "fr" ? 0 : 1]);
+    if (profile.rice && line.rice && dishes[line.rice]) parts.push(t("riceStep") + " : " + dishLabel(line.rice));
+    return parts.join(" · ");
+  }
+  function comboComplete(line) {
+    if (!line) return false;
+    var profile = comboProfile(line.key);
+    if (!profile) return true;
+    if (profile.kind === "gastronomique") {
+      if (!line.soup || !dishes[line.soup] || !line.choice || !dishes[line.choice]) return false;
+      if (mainNeedsRice(line.choice)) return !!(line.rice && dishes[line.rice]);
+      return !line.rice;
+    }
+    if ((profile.soups || 0) >= 1 && !(line.soup && dishes[line.soup] && dishes[line.soup].cat === comboRules().soupCategory)) return false;
+    if ((profile.soups || 0) >= 2 && !(line.soup2 && dishes[line.soup2] && dishes[line.soup2].cat === comboRules().soupCategory)) return false;
+    if ((profile.mains || []).length && !mandarinMain(line.choice)) return false;
+    if (profile.rice && !(line.rice && dishes[line.rice] && dishes[line.rice].cat === comboRules().riceCategory)) return false;
+    return true;
   }
 
   // ---------- state (browser only) ----------
   var cart = [];
-  var info = { name: "", phone: "", pickup: "", note: "" };
+  var info = { name: "", phone: "", email: "", note: "", pickupDate: "", pickupTime: "" };
+  var pickupDateChosen = false;
+  var blockedDates = {};
+  var PICKUP_SLOTS = (function () {
+    var slots = [];
+    for (var minutes = 17 * 60; minutes <= 20 * 60; minutes += 15) {
+      slots.push(String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0"));
+    }
+    return slots;
+  })();
+  var HOLIDAYS = { "2026-12-23": true, "2026-12-24": true, "2026-12-25": true };
+  var challenge = null;
+  var challengeLoading = false;
+  var submitting = false;
+  var orderingOpen = true;
+  var closedReason = null;
+  var testOpen = false;
+  function wantsTestOpen() {
+    try { return new URLSearchParams(location.search).get("test_open") === "1"; } catch (e) { return false; }
+  }
+  function closedNotice() {
+    return closedReason === "same_day_cutoff" ? t("closedCutoff") : t("closedToday");
+  }
+  function renderOrderingState() {
+    var closed = document.getElementById("takeout-closed");
+    var banner = document.getElementById("takeout-test-banner");
+    if (closed) {
+      closed.hidden = orderingOpen;
+      closed.textContent = orderingOpen ? "" : closedNotice();
+    }
+    if (banner) banner.hidden = !testOpen;
+  }
+  function loadOrderingState() {
+    var url = "/api/takeout/menu" + (wantsTestOpen() ? "?test_open=1" : "");
+    return fetch(url)
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        if (!data) return;
+        orderingOpen = data.onlineOrderingOpen !== false;
+        closedReason = data.closedReason || null;
+        testOpen = data.testOpen === true;
+        renderOrderingState();
+        renderCart();
+      })
+      .catch(function () {});
+  }
   try { var c0 = JSON.parse(localStorage.getItem(CART_KEY) || "[]"); if (Array.isArray(c0)) cart = c0; } catch (e) {}
   try { var i0 = JSON.parse(localStorage.getItem(INFO_KEY) || "{}"); if (i0 && typeof i0 === "object") info = Object.assign(info, i0); } catch (e) {}
-  cart = cart.filter(function (l) { return l && l.qty > 0 && (l.type === "dish" ? dishes[l.key] : l.type === "tdh" && combos[l.key]) && (!l.choice || dishes[l.choice]); });
+  cart = cart.filter(function (l) {
+    if (!l || l.qty <= 0) return false;
+    if (l.type === "dish") return !!dishes[l.key];
+    if (l.type !== "tdh" || !combos[l.key]) return false;
+    if (!combos[l.key].needsChoice) return true;
+    return comboComplete(l);
+  });
 
   function saveCart() { try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch (e) {} }
   function saveInfo() { try { localStorage.setItem(INFO_KEY, JSON.stringify(info)); } catch (e) {} }
@@ -106,13 +261,16 @@
     var count = cart.reduce(function (s, l) { return s + l.qty; }, 0);
     return { sub: sub, gst: gst, qst: qst, total: sub + gst + qst, count: count };
   }
-  function findLine(type, key, choice) {
-    for (var i = 0; i < cart.length; i++) if (cart[i].type === type && cart[i].key === key && (cart[i].choice || "") === (choice || "")) return cart[i];
+  function findLine(type, key, choice, soup, rice, soup2) {
+    for (var i = 0; i < cart.length; i++) {
+      var line = cart[i];
+      if (line.type === type && line.key === key && (line.choice || "") === (choice || "") && (line.soup || "") === (soup || "") && (line.soup2 || "") === (soup2 || "") && (line.rice || "") === (rice || "")) return line;
+    }
     return null;
   }
-  function addLine(type, key, choice) {
-    var l = findLine(type, key, choice);
-    if (l) l.qty++; else cart.push({ type: type, key: key, choice: choice || "", qty: 1 });
+  function addLine(type, key, choice, soup, rice, soup2) {
+    var l = findLine(type, key, choice, soup, rice, soup2);
+    if (l) l.qty++; else cart.push({ type: type, key: key, choice: choice || "", soup: soup || "", soup2: soup2 || "", rice: rice || "", qty: 1 });
     saveCart(); renderAll();
   }
   function changeQty(idx, d) {
@@ -162,18 +320,13 @@
     var tabs = document.getElementById("to-tabs");
     var grid = document.getElementById("to-grid");
     if (!tabs || !grid) return;
-    var cats = M.categories.map(function (c) { return { id: "to-cat-" + c.id, label: lang() === "fr" ? c.fr : c.en }; });
-    cats.push({ id: "to-cat-tdh", label: "Table d'hôte" });
+    var cats = [{ id: "to-cat-tdh", label: "Table d'hôte" }].concat(M.categories.map(function (c) { return { id: "to-cat-" + c.id, label: lang() === "fr" ? c.fr : c.en }; }));
     var prev = tabs.querySelector('[aria-selected="true"]');
     var sel = prev ? prev.dataset.target : cats[0].id;
     tabs.innerHTML = cats.map(function (c) {
       return '<button class="tab" type="button" data-target="' + c.id + '" aria-selected="' + (c.id === sel) + '">' + esc(c.label) + '</button>';
     }).join("");
-    var h = M.categories.map(function (c) {
-      return '<section class="to-cat" id="to-cat-' + c.id + '"><h3 class="cat-title">' + esc(lang() === "fr" ? c.fr : c.en) + '</h3>' +
-        c.items.map(function (it, i) { return dishRow(c, it, i); }).join("") + '</section>';
-    }).join("");
-    h += '<section class="to-cat" id="to-cat-tdh"><h3 class="cat-title">Table d\'hôte</h3><div class="to-tdh">' + M.tabledhote.map(function (td, i) {
+    var h = '<section class="to-cat" id="to-cat-tdh"><h3 class="cat-title">Table d\'hôte</h3><div class="to-tdh">' + M.tabledhote.map(function (td, i) {
       var k = "tdh-" + i, cb = combos[k];
       var lines = cart.filter(function (l) { return l.type === "tdh" && l.key === k; });
       var q = lines.reduce(function (s, l) { return s + l.qty; }, 0);
@@ -192,7 +345,7 @@
       if (cb.needsChoice && lines.length) {
         chosen = '<ul class="to-chosen">' + lines.map(function (l) {
           var idx = cart.indexOf(l);
-          return '<li><span class="to-chosen-name"><small>' + esc(t("comboFor")) + ' :</small> ' + esc(l.choice ? dishes[l.choice].name : t("missingChoice")) + '</span>' +
+          return '<li><span class="to-chosen-name"><small>' + esc(t("comboFor")) + ' :</small> ' + esc(comboComplete(l) ? comboSummary(l) : t("missingChoice")) + '</span>' +
             stepper(l.qty, 'data-idx="' + idx + '"', cb.name) +
             '<button type="button" class="linkbtn" data-change="' + idx + '">' + esc(t("change")) + '</button></li>';
         }).join("") + '</ul>';
@@ -201,6 +354,10 @@
       return '<article class="to-tdh-card' + (td.featured ? " featured" : "") + (q ? " in-cart" : "") + '"><h4>' + esc(cb.name) + '</h4><ol>' + body + '</ol>' +
         '<div class="to-tdh-foot"><div class="tdh-price"><b>' + money(cb.price) + '</b>' + (unit ? '<span>' + esc(unit) + '</span>' : '') + '</div>' + action + '</div>' + chosen + '</article>';
     }).join("") + '</div></section>';
+    h += M.categories.map(function (c) {
+      return '<section class="to-cat" id="to-cat-' + c.id + '"><h3 class="cat-title">' + esc(lang() === "fr" ? c.fr : c.en) + '</h3>' +
+        c.items.map(function (it, i) { return dishRow(c, it, i); }).join("") + '</section>';
+    }).join("");
     grid.innerHTML = h;
   }
 
@@ -211,7 +368,7 @@
       var name = l.type === "dish" ? dishes[l.key].name : combos[l.key].name;
       var choice = "";
       if (l.type === "tdh" && combos[l.key].needsChoice) {
-        choice = '<div class="cart-choice' + (l.choice ? "" : " missing") + '">' + esc(t("comboFor")) + ' : ' + esc(l.choice ? dishes[l.choice].name : t("missingChoice")) +
+        choice = '<div class="cart-choice' + (comboComplete(l) ? "" : " missing") + '">' + esc(comboComplete(l) ? comboSummary(l) : t("missingChoice")) +
           ' <button type="button" class="linkbtn" data-change="' + idx + '">' + esc(t("change")) + '</button></div>';
       }
       return '<li class="cart-line"><div class="cart-line-main"><span class="cart-name">' + esc(name) + '</span><span class="cart-amt">' + money(linePrice(l) * l.qty) + '</span></div>' +
@@ -238,9 +395,17 @@
     var has = cart.length > 0;
     document.getElementById("cart-clear").hidden = !has;
     var send = document.getElementById("send-order");
-    send.setAttribute("aria-disabled", String(!has));
-    send.href = has ? smsHref() : "#";
-    document.getElementById("order-form").hidden = !has;
+    var pickupBlocked = !pickupChoiceReady();
+    send.disabled = !has || submitting || !orderingOpen || pickupBlocked;
+    send.setAttribute("aria-disabled", String(!has || submitting || !orderingOpen || pickupBlocked));
+    send.setAttribute("aria-busy", submitting ? "true" : "false");
+    renderOrderingState();
+    var confirmBox = document.getElementById("order-confirm");
+    var showingConfirm = confirmBox && !confirmBox.hidden;
+    document.getElementById("cart-lines").hidden = showingConfirm;
+    document.getElementById("cart-totals").hidden = showingConfirm;
+    document.getElementById("order-form").hidden = !has || showingConfirm;
+    if (has && !challenge && !challengeLoading) loadChallenge();
     // mobile bar + header button
     var bar = document.getElementById("cart-bar");
     bar.hidden = !(inTakeout() && has && !cartOpen);
@@ -293,12 +458,25 @@
     cart.forEach(function (l) {
       var name = l.type === "dish" ? dishes[l.key].name : combos[l.key].name;
       out.push(l.qty + " x " + name + " – " + money(linePrice(l) * l.qty, "fr"));
-      if (l.type === "tdh" && combos[l.key].needsChoice) out.push("   Plat choisi : " + (l.choice ? dishes[l.choice].name : "(non choisi)"));
+      if (l.type === "tdh" && combos[l.key].needsChoice) out.push("   " + (comboComplete(l) ? comboSummary(l) : "(choix à faire)"));
     });
     out.push("", "Sous-total : " + money(x.sub, "fr"), "TPS (5 %) : " + money(x.gst, "fr"), "TVQ (9,975 %) : " + money(x.qst, "fr"), "Total : " + money(x.total, "fr"), "");
-    out.push("Nom : " + info.name.trim(), "Téléphone : " + info.phone.trim(), "Heure de ramassage : " + pickupLabel());
+    out.push("Nom : " + info.name.trim(), "Téléphone : " + info.phone.trim(), "Ramassage : " + formatSmsDate(info.pickupDate) + " " + pickupLabel());
     if (info.note.trim()) out.push("Note : " + info.note.trim());
     return out.join("\n");
+  }
+  function formatSmsDate(dateStr) {
+    if (typeof dateStr !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr || "";
+    var bits = dateStr.split("-").map(Number);
+    var day = new Date(Date.UTC(bits[0], bits[1] - 1, bits[2], 17)).getUTCDay();
+    if (lang() === "fr") {
+      var wd = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+      var mo = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+      return wd[day] + " " + bits[2] + " " + mo[bits[1] - 1];
+    }
+    var wdEn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    var moEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return wdEn[day] + ", " + moEn[bits[1] - 1] + " " + bits[2];
   }
   function pickupLabel() {
     var p = info.pickup;
@@ -331,8 +509,20 @@
     var on = inTakeout();
     document.body.classList.toggle("takeout-mode", on);
     document.getElementById("takeout").hidden = !on;
-    if (!on) closeCart();
+    if (!on) {
+      closeCart();
+      closeCombo();
+    }
     renderCart();
+  }
+  function leaveTakeout(event) {
+    if (event) event.preventDefault();
+    closeCombo();
+    closeCart();
+    var home = location.pathname + location.search;
+    try { history.replaceState(null, "", home || "/"); } catch (e) {}
+    applyView();
+    window.scrollTo(0, 0);
   }
   function openCart() {
     cartOpen = true;
@@ -352,24 +542,79 @@
 
   // ---------- combo dialog ----------
   var comboTarget = null; // { key, idx } idx = existing cart line to change, or null to add
+  function comboOptionHTML(name, key, current) {
+    var d = dishes[key];
+    return '<label class="combo-opt"><input type="radio" name="' + name + '" value="' + key + '"' + (key === current ? " checked" : "") + '><span class="combo-radio" aria-hidden="true"></span>' +
+      '<span class="combo-name">' + esc(dishLabel(key)) + spiceHTML(d.spice) + '</span></label>';
+  }
+  function comboNamedOptionHTML(name, key, label, current) {
+    return '<label class="combo-opt"><input type="radio" name="' + name + '" value="' + key + '"' + (key === current ? " checked" : "") + '><span class="combo-radio" aria-hidden="true"></span>' +
+      '<span class="combo-name">' + esc(label) + '</span></label>';
+  }
+  function includedHTML(profile) {
+    var L = lang() === "fr" ? 0 : 1;
+    var items = (profile && profile.included) || [];
+    if (!items.length) return "";
+    return '<div class="combo-included"><strong>' + esc(t("included")) + '</strong><ul>' + items.map(function (item) {
+      return "<li>" + esc(item[L]) + "</li>";
+    }).join("") + "</ul></div>";
+  }
+  function soupGroupHTML(stepKey, inputName, current) {
+    var rules = comboRules();
+    return '<div class="combo-group"><h4>' + esc(t(stepKey)) + '</h4>' + keysForCategories([rules.soupCategory]).map(function (k) { return comboOptionHTML(inputName, k, current); }).join("") + "</div>";
+  }
+  function riceGroupHTML(current) {
+    var rules = comboRules();
+    return '<div class="combo-group" id="combo-rice"><h4>' + esc(t("riceStep")) + '</h4>' + keysForCategories([rules.riceCategory]).map(function (k) { return comboOptionHTML("combo-rice", k, current); }).join("") + "</div>";
+  }
+  function syncComboRice() {
+    var main = document.querySelector('#combo-list input[name="combo-choice"]:checked');
+    var riceGroup = document.getElementById("combo-rice");
+    if (!riceGroup) return;
+    var show = !!(main && mainNeedsRice(main.value));
+    riceGroup.hidden = !show;
+    if (!show) riceGroup.querySelectorAll("input").forEach(function (input) { input.checked = false; });
+  }
   function openCombo(key, idx) {
     comboTarget = { key: key, idx: (idx === undefined ? null : idx) };
     var dlg = document.getElementById("combo-dialog");
-    var current = idx !== null && idx !== undefined && cart[idx] ? cart[idx].choice : "";
+    var line = idx !== null && idx !== undefined && cart[idx] ? cart[idx] : {};
+    var rules = comboRules();
+    var profile = comboProfile(key) || {};
     document.getElementById("combo-dialog-sub").textContent = combos[key].name;
     document.getElementById("combo-dialog-title").textContent = t("comboTitle");
-    document.getElementById("combo-list").innerHTML = comboChoices().map(function (g) {
-      return '<div class="combo-group"><h4>' + esc(lang() === "fr" ? g.cat.fr : g.cat.en) + '</h4>' + g.keys.map(function (k) {
-        var d = dishes[k];
-        return '<label class="combo-opt"><input type="radio" name="combo-choice" value="' + k + '"' + (k === current ? " checked" : "") + '><span class="combo-radio" aria-hidden="true"></span>' +
-          '<span class="combo-name">' + esc(d.name) + spiceHTML(d.spice) + '</span></label>';
-      }).join("") + '</div>';
-    }).join("");
+    if (profile.kind === "gastronomique") {
+      document.getElementById("combo-list").innerHTML =
+        soupGroupHTML("soupStep", "combo-soup", line.soup || "") +
+        '<p class="combo-included">' + esc(t("includedRoll")) + '</p>' +
+        '<div class="combo-group"><h4>' + esc(t("mainStep")) + '</h4>' + keysForCategories(rules.mainCategories).map(function (k) { return comboOptionHTML("combo-choice", k, line.choice || ""); }).join("") + '</div>' +
+        riceGroupHTML(line.rice || "");
+      syncComboRice();
+    } else {
+      var html = "";
+      if ((profile.soups || 0) >= 1) html += soupGroupHTML(profile.soups > 1 ? "soup1Step" : "soupStep", "combo-soup", line.soup || "");
+      if ((profile.soups || 0) >= 2) html += soupGroupHTML("soup2Step", "combo-soup2", line.soup2 || "");
+      html += includedHTML(profile);
+      if ((profile.mains || []).length) {
+        html += '<div class="combo-group"><h4>' + esc(t("mainStep")) + '</h4>' + profile.mains.map(function (main) {
+          return comboNamedOptionHTML("combo-choice", main.key, main.name[lang() === "fr" ? 0 : 1], line.choice || "");
+        }).join("") + "</div>";
+      }
+      if (profile.rice) html += riceGroupHTML(line.rice || "");
+      document.getElementById("combo-list").innerHTML = html;
+    }
     document.getElementById("combo-confirm").textContent = (idx !== null && idx !== undefined) ? (lang() === "fr" ? "Confirmer" : "Confirm") : t("add");
+    syncComboChrome();
     document.getElementById("combo-error").hidden = true;
     if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
-    var ck = dlg.querySelector("input:checked");
-    if (ck) ck.closest("label").scrollIntoView({ block: "center" });
+    var list = document.getElementById("combo-list");
+    if (list) list.scrollTop = 0;
+  }
+  function syncComboChrome() {
+    var closeBtn = document.getElementById("combo-close");
+    if (closeBtn) closeBtn.textContent = t("close");
+    var cancel = document.getElementById("combo-cancel");
+    if (cancel) cancel.setAttribute("aria-label", t("close"));
   }
   function closeCombo() {
     var dlg = document.getElementById("combo-dialog");
@@ -377,26 +622,295 @@
   }
 
   // ---------- form ----------
+  function torontoToday() {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  }
+  function addDays(dateStr, days) {
+    var parts = dateStr.split("-").map(Number);
+    var utc = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + days));
+    return utc.toISOString().slice(0, 10);
+  }
+  function weekdayName(dateStr) {
+    var parts = dateStr.split("-").map(Number);
+    return new Intl.DateTimeFormat("en-US", { timeZone: "America/Toronto", weekday: "long" }).format(new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], 17)));
+  }
+  function torontoLocalMs(dateStr, timeStr) {
+    var ymd = dateStr.split("-").map(Number);
+    var hm = timeStr.split(":").map(Number);
+    var utc = Date.UTC(ymd[0], ymd[1] - 1, ymd[2], hm[0], hm[1], 0);
+    for (var i = 0; i < 3; i++) {
+      var parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+      }).formatToParts(new Date(utc));
+      var get = function (type) { return parts.find(function (part) { return part.type === type; }).value; };
+      var asUtc = Date.UTC(Number(get("year")), Number(get("month")) - 1, Number(get("day")), Number(get("hour")), Number(get("minute")), 0);
+      var wanted = Date.UTC(ymd[0], ymd[1] - 1, ymd[2], hm[0], hm[1], 0);
+      utc += wanted - asUtc;
+    }
+    return utc;
+  }
+  function pickupLeadOk(dateStr, timeStr) {
+    return torontoLocalMs(dateStr, timeStr) >= Date.now() + 30 * 60 * 1000;
+  }
+  function pickupDateOpen(dateStr) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || dateStr < torontoToday()) return false;
+    if (HOLIDAYS[dateStr] || blockedDates[dateStr]) return false;
+    var day = weekdayName(dateStr);
+    return day === "Wednesday" || day === "Thursday" || day === "Friday" || day === "Saturday" || day === "Sunday";
+  }
+  function availablePickupSlots(dateStr) {
+    if (!pickupDateOpen(dateStr)) return [];
+    if (dateStr !== torontoToday()) return PICKUP_SLOTS.slice();
+    return PICKUP_SLOTS.filter(function (slot) { return pickupLeadOk(dateStr, slot); });
+  }
+  function nextPickupDateWithSlots() {
+    var cursor = torontoToday();
+    for (var i = 0; i < 28; i++) {
+      if (availablePickupSlots(cursor).length) return cursor;
+      cursor = addDays(cursor, 1);
+    }
+    return "";
+  }
+  function pickupChoiceReady() {
+    return availablePickupSlots(info.pickupDate).indexOf(info.pickupTime) !== -1;
+  }
+  function syncPickupNotice() {
+    var note = document.getElementById("pickup-lead-note");
+    var emptyToday = info.pickupDate === torontoToday() && availablePickupSlots(info.pickupDate).length === 0;
+    if (note) {
+      note.hidden = !emptyToday;
+      note.textContent = emptyToday ? t("noPickupToday") : "";
+    }
+    var send = document.getElementById("send-order");
+    if (send) {
+      var blocked = !pickupChoiceReady();
+      if (blocked) {
+        send.disabled = true;
+        send.setAttribute("aria-disabled", "true");
+      }
+    }
+  }
+  function pickupDateLabel(dateStr) {
+    var parts = dateStr.split("-").map(Number);
+    return new Intl.DateTimeFormat(lang() === "fr" ? "fr-CA" : "en-CA", { timeZone: "America/Toronto", weekday: "long", day: "numeric", month: "long" }).format(new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], 17)));
+  }
+  function renderPickupChoices() {
+    var dateEl = document.getElementById("of-pickup-date");
+    var timeEl = document.getElementById("of-pickup-time");
+    if (!dateEl || !timeEl) return;
+    var dates = [];
+    var cursor = torontoToday();
+    for (var i = 0; i < 28; i++) {
+      if (pickupDateOpen(cursor)) dates.push(cursor);
+      cursor = addDays(cursor, 1);
+    }
+    if (info.pickupDate && dates.indexOf(info.pickupDate) === -1) info.pickupDate = "";
+    var todayEmpty = availablePickupSlots(torontoToday()).length === 0;
+    if (!pickupDateChosen && (!info.pickupDate || (info.pickupDate === torontoToday() && todayEmpty))) {
+      info.pickupDate = nextPickupDateWithSlots() || dates[0] || "";
+    }
+    if (!info.pickupDate) info.pickupDate = nextPickupDateWithSlots() || dates[0] || "";
+    dateEl.innerHTML = dates.map(function (date) {
+      return '<option value="' + date + '"' + (date === info.pickupDate ? " selected" : "") + ">" + esc(pickupDateLabel(date)) + "</option>";
+    }).join("");
+    var slots = availablePickupSlots(info.pickupDate);
+    if (slots.indexOf(info.pickupTime) === -1) info.pickupTime = slots[0] || "";
+    timeEl.disabled = slots.length === 0;
+    timeEl.innerHTML = slots.length
+      ? slots.map(function (slot) {
+          return '<option value="' + slot + '"' + (slot === info.pickupTime ? " selected" : "") + ">" + slot + "</option>";
+        }).join("")
+      : '<option value="">—</option>';
+    syncPickupNotice();
+  }
+  function loadBlockedDates() {
+    return fetch("/api/blocked-dates")
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        blockedDates = {};
+        ((data && data.blockedDates) || []).forEach(function (row) { if (row && row.date) blockedDates[row.date] = true; });
+        renderPickupChoices();
+      })
+      .catch(function () { renderPickupChoices(); });
+  }
   function fillForm() {
-    ["name", "phone", "pickup", "note"].forEach(function (f) {
+    ["name", "phone", "email", "note"].forEach(function (f) {
       var el = document.getElementById("of-" + f);
       if (el && el.value !== info[f]) el.value = info[f] || "";
     });
+    renderPickupChoices();
   }
+  function validEmail(value) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim()); }
   function validate() {
     var err = document.getElementById("order-error");
     var msg = "";
-    if (cart.some(function (l) { return l.type === "tdh" && combos[l.key].needsChoice && !l.choice; })) msg = t("needChoice");
+    var answer = (document.getElementById("takeout-challenge-answer").value || "").trim();
+    if (cart.some(function (l) { return l.type === "tdh" && combos[l.key].needsChoice && !comboComplete(l); })) msg = t("needChoice");
     else if (!info.name.trim()) msg = t("needName");
     else if ((info.phone.match(/\d/g) || []).length < 10) msg = t("needPhone");
-    else if (!info.pickup) msg = t("needPickup");
+    else if (!validEmail(info.email)) msg = t("needEmail");
+    else if (!pickupDateOpen(info.pickupDate)) msg = t("needPickupDate");
+    else if (info.pickupDate === torontoToday() && availablePickupSlots(info.pickupDate).length === 0) msg = t("noPickupToday");
+    else if (!pickupChoiceReady()) msg = t("needPickupTime");
+    else if (!challenge || !answer) msg = t("needAnswer");
     err.textContent = msg;
     err.hidden = !msg;
     if (msg) {
-      var focusId = !info.name.trim() ? "of-name" : (info.phone.match(/\d/g) || []).length < 10 ? "of-phone" : "of-pickup";
+      var focusId = !info.name.trim() ? "of-name" : (info.phone.match(/\d/g) || []).length < 10 ? "of-phone" : !validEmail(info.email) ? "of-email" : "takeout-challenge-answer";
       var f = document.getElementById(focusId); if (f && msg !== t("needChoice")) f.focus();
     }
     return !msg;
+  }
+  function renderChallenge() {
+    var prompt = document.getElementById("takeout-challenge-prompt");
+    if (!prompt) return;
+    prompt.textContent = challenge ? (challenge.prompt[lang()] || challenge.prompt.fr) : t("challengeWait");
+  }
+  var challengeTries = 0;
+  var CHALLENGE_RETRY_BUDGET = 8;
+  function resetChallengeRetries() { challengeTries = 0; }
+  function loadChallenge() {
+    challenge = null;
+    challengeLoading = true;
+    var answer = document.getElementById("takeout-challenge-answer");
+    if (answer) answer.value = "";
+    renderChallenge();
+    fetch("/api/challenge")
+      .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+      .then(function (result) {
+        if (!result.ok || !result.data) throw new Error("challenge");
+        resetChallengeRetries();
+        challenge = result.data;
+        challengeLoading = false;
+        renderChallenge();
+      })
+      .catch(function () {
+        challenge = null;
+        challengeLoading = false;
+        challengeTries += 1;
+        if (challengeTries < CHALLENGE_RETRY_BUDGET) {
+          renderChallenge();
+          setTimeout(loadChallenge, 400);
+          return;
+        }
+        renderChallenge();
+      });
+  }
+  function showConfirm(order) {
+    var box = document.getElementById("order-confirm");
+    document.getElementById("confirm-code").textContent = order.orderCode;
+    document.getElementById("confirm-lines").innerHTML = '<ul class="cart-lines">' + order.items.map(function (line) {
+      var choice = line.comboChoiceNameFr ? '<div class="cart-choice">' + esc(line.comboChoiceNameFr) + '</div>' : "";
+      return '<li class="cart-line"><div class="cart-line-main"><span class="cart-name">' + esc(line.qty + " × " + line.nameFr) + '</span><span class="cart-amt">' + money(line.lineTotalCents) + '</span></div>' + choice + '</li>';
+    }).join("") + '</ul>' +
+      '<dl class="totals">' +
+      '<div><dt>' + esc(t("subtotal")) + '</dt><dd>' + money(order.subtotalCents) + '</dd></div>' +
+      '<div><dt>' + esc(t("gst")) + '</dt><dd>' + money(order.gstCents) + '</dd></div>' +
+      '<div><dt>' + esc(t("qst")) + '</dt><dd>' + money(order.qstCents) + '</dd></div>' +
+      '<div class="grand"><dt>' + esc(t("total")) + '</dt><dd>' + money(order.totalCents) + '</dd></div></dl>' +
+      (order.pickupDate && order.pickupTime ? '<p class="confirm-pickup">' + esc(t("pickupRequested")) + " : " + esc(order.pickupDate + " · " + order.pickupTime) + "</p>" : "");
+    document.getElementById("confirm-call").textContent = t("confirmCall");
+    box.hidden = false;
+    document.getElementById("order-form").hidden = true;
+  }
+  function torontoNowTime() {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+  }
+  function takeoutCutoffBlocksSubmit() {
+    if (CFG.takeoutCutoffEnabled !== true || wantsTestOpen()) return false;
+    var today = torontoToday();
+    return pickupDateOpen(today) && torontoNowTime() >= "17:00";
+  }
+  function revalidateTakeoutAtSubmit() {
+    return Promise.all([loadBlockedDates(), loadOrderingState()]).then(function () {
+      renderPickupChoices();
+      if (!orderingOpen) return closedNotice();
+      if (takeoutCutoffBlocksSubmit()) return t("closedCutoff");
+      if (!pickupDateOpen(info.pickupDate)) return t("needPickupDate");
+      if (info.pickupDate === torontoToday() && availablePickupSlots(info.pickupDate).length === 0) return t("noPickupToday");
+      if (!pickupChoiceReady() || !pickupLeadOk(info.pickupDate, info.pickupTime)) return t("needPickupTime");
+      return "";
+    });
+  }
+  function releaseTakeoutSubmit() {
+    submitting = false;
+    var send = document.getElementById("send-order");
+    if (send) send.setAttribute("aria-busy", "false");
+    renderCart();
+  }
+  function submitOrder(e) {
+    e.preventDefault();
+    if (!cart.length || submitting) return;
+    resetChallengeRetries();
+    submitting = true;
+    renderCart();
+    revalidateTakeoutAtSubmit().then(function (scheduleError) {
+      if (scheduleError || !orderingOpen || !validate()) {
+        if (scheduleError) {
+          var err = document.getElementById("order-error");
+          err.textContent = scheduleError;
+          err.hidden = false;
+        }
+        releaseTakeoutSubmit();
+        return;
+      }
+      postTakeoutOrder();
+    }).catch(function () {
+      var err = document.getElementById("order-error");
+      err.textContent = t("sendFail");
+      err.hidden = false;
+      releaseTakeoutSubmit();
+    });
+  }
+  function postTakeoutOrder() {
+    var payload = {
+      name: info.name.trim(),
+      phone: info.phone.trim(),
+      email: info.email.trim(),
+      notes: info.note.trim(),
+      pickupDate: info.pickupDate,
+      pickupTime: info.pickupTime,
+      lang: lang(),
+      website: (document.getElementById("of-website") || {}).value || "",
+      items: cart.map(function (line) { return { type: line.type, key: line.key, soup: line.soup || "", soup2: line.soup2 || "", choice: line.choice || "", rice: line.rice || "", qty: line.qty }; }),
+      challengeNonce: challenge.nonce,
+      challengeIssuedAt: challenge.issuedAt,
+      challengeA: challenge.a,
+      challengeB: challenge.b,
+      challengeSignature: challenge.signature,
+      challengeAnswer: document.getElementById("takeout-challenge-answer").value.trim(),
+      testOpen: wantsTestOpen()
+    };
+    fetch("/api/takeout/orders", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload)
+    }).then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+      .then(function (result) {
+        if (!result.ok) {
+          var message = result.data && result.data.message;
+          var err = document.getElementById("order-error");
+          err.textContent = message ? (message[lang()] || message.fr) : t("sendFail");
+          err.hidden = false;
+          resetChallengeRetries();
+          loadChallenge();
+          return;
+        }
+        cart = [];
+        saveCart();
+        showConfirm(result.data.order);
+      })
+      .catch(function () {
+        var err = document.getElementById("order-error");
+        err.textContent = t("sendFail");
+        err.hidden = false;
+        resetChallengeRetries();
+        loadChallenge();
+      })
+      .then(function () {
+        releaseTakeoutSubmit();
+      });
   }
 
   // ---------- events ----------
@@ -427,38 +941,113 @@
   document.getElementById("cart-backdrop").addEventListener("click", closeCart);
   document.getElementById("cart-clear").addEventListener("click", function () { cart = []; saveCart(); renderAll(); });
   document.getElementById("combo-cancel").addEventListener("click", closeCombo);
+  document.getElementById("combo-close").addEventListener("click", closeCombo);
+  document.getElementById("combo-list").addEventListener("change", function (e) {
+    if (e.target && e.target.name === "combo-choice") syncComboRice();
+  });
   document.getElementById("combo-confirm").addEventListener("click", function () {
+    var soupSel = document.querySelector('#combo-list input[name="combo-soup"]:checked');
+    var soup2Sel = document.querySelector('#combo-list input[name="combo-soup2"]:checked');
     var sel = document.querySelector('#combo-list input[name="combo-choice"]:checked');
-    if (!sel) { var er = document.getElementById("combo-error"); er.hidden = false; er.textContent = t("needChoice"); return; }
-    var choice = sel.value;
+    var riceSel = document.querySelector('#combo-list input[name="combo-rice"]:checked');
+    var er = document.getElementById("combo-error");
+    var profile = comboProfile(comboTarget.key) || {};
+    var soup = "";
+    var soup2 = "";
+    var choice = "";
+    var rice = "";
+    if (profile.kind === "gastronomique") {
+      if (!soupSel) { er.hidden = false; er.textContent = t("needSoup"); return; }
+      if (!sel) { er.hidden = false; er.textContent = t("needChoice"); return; }
+      choice = sel.value;
+      soup = soupSel.value;
+      if (mainNeedsRice(choice)) {
+        if (!riceSel) { er.hidden = false; er.textContent = t("needRice"); return; }
+        rice = riceSel.value;
+      }
+    } else {
+      if ((profile.soups || 0) >= 1) {
+        if (!soupSel) { er.hidden = false; er.textContent = t("needSoup"); return; }
+        soup = soupSel.value;
+      }
+      if ((profile.soups || 0) >= 2) {
+        if (!soup2Sel) { er.hidden = false; er.textContent = t("needSoup2"); return; }
+        soup2 = soup2Sel.value;
+      }
+      if ((profile.mains || []).length) {
+        if (!sel) { er.hidden = false; er.textContent = t("needChoice"); return; }
+        choice = sel.value;
+      }
+      if (profile.rice) {
+        if (!riceSel) { er.hidden = false; er.textContent = t("needRice"); return; }
+        rice = riceSel.value;
+      }
+    }
     if (comboTarget.idx !== null && cart[comboTarget.idx]) {
       var line = cart[comboTarget.idx];
-      var same = findLine("tdh", line.key, choice);
+      var same = findLine("tdh", line.key, choice, soup, rice, soup2);
       if (same && same !== line) { same.qty += line.qty; cart.splice(comboTarget.idx, 1); }
-      else line.choice = choice;
+      else { line.choice = choice; line.soup = soup; line.soup2 = soup2; line.rice = rice; }
       saveCart(); renderAll();
     } else {
-      addLine("tdh", comboTarget.key, choice);
+      addLine("tdh", comboTarget.key, choice, soup, rice, soup2);
     }
     closeCombo();
   });
 
-  ["name", "phone", "pickup", "note"].forEach(function (f) {
+  ["name", "phone", "email", "note"].forEach(function (f) {
     var el = document.getElementById("of-" + f);
-    el.addEventListener("input", function () { info[f] = el.value; saveInfo(); document.getElementById("send-order").href = cart.length ? smsHref() : "#"; });
+    el.addEventListener("input", function () { info[f] = el.value; saveInfo(); });
   });
-  document.getElementById("send-order").addEventListener("click", function (e) {
-    if (!cart.length || !validate()) { e.preventDefault(); return; }
-    this.href = smsHref();
+  ["pickup-date", "pickup-time"].forEach(function (f) {
+    var el = document.getElementById("of-" + f);
+    if (!el) return;
+    el.addEventListener("change", function () {
+      info[f === "pickup-date" ? "pickupDate" : "pickupTime"] = el.value;
+      if (f === "pickup-date") {
+        pickupDateChosen = true;
+        renderPickupChoices();
+        renderCart();
+      }
+      saveInfo();
+    });
+  });
+  document.getElementById("order-form").addEventListener("submit", submitOrder);
+  document.getElementById("takeout-challenge-refresh").addEventListener("click", function () {
+    resetChallengeRetries();
+    loadChallenge();
+  });
+  document.getElementById("new-order").addEventListener("click", function () {
+    document.getElementById("order-confirm").hidden = true;
+    document.getElementById("cart-lines").hidden = false;
+    document.getElementById("cart-totals").hidden = false;
+    loadChallenge();
+    renderAll();
   });
 
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && cartOpen && !document.getElementById("combo-dialog").open) closeCart(); });
+  var backLink = document.querySelector(".to-back");
+  if (backLink) backLink.addEventListener("click", leaveTakeout);
   window.addEventListener("hashchange", function () { applyView(); if (inTakeout()) window.scrollTo(0, 0); });
+  window.addEventListener("popstate", function () { applyView(); if (inTakeout()) window.scrollTo(0, 0); });
 
   // expose for app.js language changes
-  window.BLTakeout = { refresh: function () { renderAll(); fillForm(); }, smsHref: smsHref, orderText: orderText, totals: totals };
+  window.BLTakeout = { refresh: function () {
+    renderAll(); fillForm(); renderChallenge(); renderOrderingState(); syncComboChrome();
+    var cartBtn = document.getElementById("cart-btn");
+    if (cartBtn) cartBtn.setAttribute("aria-label", lang() === "fr" ? "Votre commande" : "Your order");
+    var cartClose = document.getElementById("cart-close");
+    if (cartClose) cartClose.setAttribute("aria-label", t("close"));
+    var toTabs = document.getElementById("to-tabs");
+    if (toTabs) toTabs.setAttribute("aria-label", lang() === "fr" ? "Catégories" : "Categories");
+  }, totals: totals };
+  setInterval(function () { if (inTakeout()) { renderPickupChoices(); renderCart(); } }, 30000);
 
   fillForm();
   applyView();
   renderAll();
+  if (TAKEOUT_ON) {
+    loadOrderingState();
+    loadBlockedDates();
+  }
 })();

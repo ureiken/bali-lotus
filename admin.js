@@ -11,8 +11,19 @@
   var queuedLoad = null;
   var toastTimer = 0;
   var lastUpdatedAt = 0;
+  var reservationPollOk = true;
+  var takeoutPollOk = true;
   var dataEpoch = 0;
+  var statusActionInFlight = {};
+  var restoreInFlight = {};
+  var takeoutActionInFlight = {};
+  var renderedTakeoutFingerprint = "";
+  var openEmailPreviews = {};
   var pendingAllCount = null;
+  var takeoutOrders = [];
+  var takeoutPendingCount = 0;
+  var adminMode = "reservations";
+  var TAKEOUT_ADMIN_ON = !!(window.BL_CONFIG && window.BL_CONFIG.takeoutEnabled === true);
   var pendingFetchInFlight = false;
   var loginForm = document.getElementById("staff-login");
   var panel = document.getElementById("staff-panel");
@@ -39,13 +50,16 @@
     fillManualTimes();
     renderManualCalendar();
     if (manualTables) renderManualTables(manualTables.getSelected());
-    if (lastUpdatedAt) document.getElementById("admin-updated").textContent = updatedLabel();
+    syncAdminAria();
+    syncAdminHeading();
+    syncLiveState();
     if (typeof syncPushState === "function") syncPushState();
     if (typeof syncVoice === "function") syncVoice();
     if (typeof syncScan === "function") syncScan();
     if (typeof syncHistory === "function") syncHistory();
     if (typeof syncClosures === "function") syncClosures();
     if (typeof renderPendingBanner === "function") renderPendingBanner();
+    if (TAKEOUT_ADMIN_ON && typeof renderTakeoutOrders === "function") renderTakeoutOrders();
     if (typeof renderScanRows === "function" && scanRows && scanRows.length) renderScanRows();
     if (!panel.hidden) load({ forceRender: true });
   }
@@ -161,6 +175,7 @@
   document.querySelectorAll("[data-lang]").forEach(function (btn) {
     btn.addEventListener("click", function () { setLang(btn.getAttribute("data-lang")); });
   });
+  syncAdminAria();
   var viewCardsBtn = document.getElementById("view-cards");
   var viewTableBtn = document.getElementById("view-table");
   if (viewCardsBtn) viewCardsBtn.addEventListener("click", function () { setViewMode("cards"); });
@@ -168,9 +183,25 @@
   syncViewToggle();
 
   function formatTime(hhmm) {
-    var h = Number(hhmm.slice(0, 2));
-    var m = hhmm.slice(3);
-    return (h % 12 || 12) + ":" + m;
+    if (typeof hhmm !== "string") return "";
+    var match = /^(\d{2}):(\d{2})$/.exec(hhmm.trim());
+    if (!match) return "";
+    var h = Number(match[1]);
+    return (h % 12 || 12) + ":" + match[2];
+  }
+
+  function formatSmsDate(dateStr) {
+    if (typeof dateStr !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr || "";
+    var bits = dateStr.split("-").map(Number);
+    var day = weekdayIndex(dateStr);
+    if (lang() === "fr") {
+      var wd = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+      var mo = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+      return wd[day] + " " + bits[2] + " " + mo[bits[1] - 1];
+    }
+    var wdEn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    var moEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return wdEn[day] + ", " + moEn[bits[1] - 1] + " " + bits[2];
   }
 
   function formatDateShort(dateStr) {
@@ -185,6 +216,57 @@
     var wdEn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     var moEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     return wdEn[day] + " " + moEn[bits[1] - 1] + " " + bits[2];
+  }
+
+  function formatOrderDate(dateStr) {
+    if (typeof dateStr !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return "";
+    var bits = dateStr.split("-").map(Number);
+    var day = weekdayIndex(dateStr);
+    if (lang() === "fr") {
+      var wd = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+      var mo = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+      return wd[day] + " " + bits[2] + " " + mo[bits[1] - 1];
+    }
+    var wdEn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    var moEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return wdEn[day] + ", " + moEn[bits[1] - 1] + " " + bits[2];
+  }
+
+  function torontoDateTimeParts(iso) {
+    var date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return null;
+    var parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Toronto",
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(date);
+    var get = function (type) { return (parts.find(function (part) { return part.type === type; }) || {}).value || ""; };
+    return { date: get("year") + "-" + get("month") + "-" + get("day"), time: get("hour") + ":" + get("minute") };
+  }
+
+  function formatOrderStamp(iso) {
+    if (!iso) return "";
+    var parts = torontoDateTimeParts(iso);
+    if (!parts) return "";
+    var dateLabel = formatOrderDate(parts.date);
+    var timeLabel = formatTime(parts.time);
+    return [dateLabel, timeLabel].filter(Boolean).join(" · ");
+  }
+
+  function formatPickupWhen(dateStr, timeStr) {
+    return [formatOrderDate(dateStr), formatTime(timeStr)].filter(Boolean).join(" · ");
+  }
+
+  function syncAdminHeading() {
+    var orders = adminMode === "orders";
+    var heading = document.querySelector("h1.section-title");
+    if (heading) {
+      var fr = heading.querySelector('[data-l="fr"]');
+      var en = heading.querySelector('[data-l="en"]');
+      if (fr) fr.textContent = orders ? "Commandes" : "Réservations";
+      if (en) en.textContent = orders ? "Orders" : "Reservations";
+    }
+    document.title = (orders ? t("Commandes", "Orders") : t("Réservations", "Reservations")) + " — Bali Lotus";
   }
 
   function torontoToday() {
@@ -863,7 +945,7 @@
   }
 
   function smsBody(row) {
-    var when = row.date;
+    var when = formatSmsDate(row.date);
     var time = formatTime(row.time);
     if (row.status === "cancelled") {
       return lang() === "fr"
@@ -913,8 +995,30 @@
       seen[x] = true; return true;
     }).sort(function (a, b) { return TABLES.indexOf(a) - TABLES.indexOf(b); });
   }
+  function storedTables(row) {
+    var raw = row && row.tables;
+    var arr = [];
+    if (Array.isArray(raw)) arr = raw;
+    else if (typeof raw === "string" && raw.trim()) {
+      try { var parsed = JSON.parse(raw); if (Array.isArray(parsed)) arr = parsed; } catch (e) {}
+    }
+    var seen = {};
+    return arr.map(function (x) { return String(x).trim().toLowerCase(); }).filter(function (x) {
+      if (!x || seen[x]) return false;
+      seen[x] = true;
+      return true;
+    });
+  }
   function rowTables(row) {
-    return normalizeTables(row && row.tables);
+    return storedTables(row);
+  }
+  function tablesForSave(row, selector) {
+    var selected = selector.getSelected();
+    if (!selector.isDirty()) {
+      var stored = storedTables(row);
+      if (stored.some(function (id) { return TABLES.indexOf(id) === -1; })) return stored;
+    }
+    return selected;
   }
   function tablesLabel(row) {
     var tables = rowTables(row);
@@ -965,6 +1069,7 @@
   // Reusable multi-select table grid. Returns { element, getSelected, clear }.
   function buildTableSelector(initial, onChange) {
     var selected = normalizeTables(initial || []);
+    var dirty = false;
     var wrap = document.createElement("div");
     wrap.className = "table-selector";
     var head = document.createElement("p");
@@ -984,6 +1089,7 @@
       btn.textContent = table;
       btn.setAttribute("aria-pressed", selected.indexOf(table) !== -1 ? "true" : "false");
       btn.addEventListener("click", function () {
+        dirty = true;
         var i = selected.indexOf(table);
         if (i === -1) selected.push(table); else selected.splice(i, 1);
         selected = normalizeTables(selected);
@@ -998,7 +1104,9 @@
     return {
       element: wrap,
       getSelected: function () { return selected.slice(); },
+      isDirty: function () { return dirty; },
       clear: function () {
+        dirty = true;
         selected = [];
         grid.querySelectorAll(".table-btn").forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
         if (onChange) onChange([]);
@@ -1074,7 +1182,7 @@
       renderCurrent();
     });
     save.addEventListener("click", function () {
-      var selected = selector.getSelected();
+      var selected = tablesForSave(row, selector);
       save.disabled = true;
       error.hidden = true;
       // Tables-only PATCH: leaves status and every other field untouched.
@@ -1284,6 +1392,7 @@
     btn.className = "arrived-check" + (arrived ? " is-on" : "");
     btn.textContent = "✓";
     btn.setAttribute("aria-pressed", arrived ? "true" : "false");
+    if (arrivedInFlight[row.id]) btn.disabled = true;
     var label = arrived
       ? t("Arrivé — touchez pour annuler", "Arrived — tap to undo")
       : t("Marquer comme arrivé", "Mark as arrived");
@@ -1326,7 +1435,8 @@
     var table = document.createElement("table");
     table.className = "res-table";
     var colgroup = document.createElement("colgroup");
-    ["12%","16%","46%","10%","16%"].forEach(function (w) {
+    var narrow = window.matchMedia && window.matchMedia("(max-width: 380px)").matches;
+    (narrow ? ["14%","22%","36%","12%","16%"] : ["12%","16%","46%","10%","16%"]).forEach(function (w) {
       var col = document.createElement("col");
       col.style.width = w;
       colgroup.appendChild(col);
@@ -1477,6 +1587,7 @@
         btn.type = "button";
         btn.className = "btn " + className;
         btn.textContent = label;
+        if (statusActionInFlight[row.id] || arrivedInFlight[row.id] || deleteInFlightId === row.id) btn.disabled = true;
         btn.addEventListener("click", onClick);
         actions.appendChild(btn);
       }
@@ -1494,6 +1605,7 @@
       arrivedBtn.className = "btn btn-arrived" + (rowArrived(row) ? " is-on" : "");
       arrivedBtn.textContent = t("Arrivé ✓", "Arrived ✓");
       arrivedBtn.setAttribute("aria-pressed", rowArrived(row) ? "true" : "false");
+      if (arrivedInFlight[row.id] || statusActionInFlight[row.id]) arrivedBtn.disabled = true;
       arrivedBtn.addEventListener("click", function () { clearPendingDelete(); toggleArrived(row); });
       actions.appendChild(arrivedBtn);
       addButton(t("Tables", "Tables"), "btn-ghost", function () {
@@ -1540,6 +1652,9 @@
   var pendingDeleteId = "";
   var pendingDeleteTimer = 0;
   var deleteInFlightId = "";
+  var pendingTakeoutDeleteId = "";
+  var pendingTakeoutDeleteTimer = 0;
+  var takeoutDeleteInFlightId = "";
 
   function clearPendingDelete() {
     if (pendingDeleteTimer) clearTimeout(pendingDeleteTimer);
@@ -1831,7 +1946,7 @@
           name: nextName,
           phone: nextPhone,
           notes: notes.value.trim(),
-          tables: editTables.getSelected(),
+          tables: tablesForSave(row, editTables),
         }),
       }).then(function (res) {
         return res.json().then(function (data) { return { ok: res.ok, data: data }; });
@@ -1864,7 +1979,7 @@
     return JSON.stringify(rows.slice().sort(function (a, b) {
       return String(a.id).localeCompare(String(b.id));
     }).map(function (row) {
-      return [row.id, row.status, row.date, row.time, row.partySize, row.name, row.phone, row.notes, row.source, row.confirmationCode, row.createdAt, rowTables(row), rowWarnings(row)];
+      return [row.id, row.status, row.date, row.time, row.partySize, row.name, row.phone, row.notes, row.source, row.confirmationCode, row.createdAt, rowTables(row), rowWarnings(row), rowArrived(row), row.arrived_at || row.arrivedAt || "", row.deleted_at || row.deletedAt || ""];
     }));
   }
 
@@ -1898,10 +2013,35 @@
     return "Live · updated at " + (hour % 12 || 12) + ":" + minute + " " + suffix;
   }
 
+  function syncLiveState() {
+    var live = document.getElementById("admin-live");
+    var dot = live ? live.querySelector(".admin-live-dot") : null;
+    var label = document.getElementById("admin-updated");
+    var ok = reservationPollOk && (!TAKEOUT_ADMIN_ON || takeoutPollOk);
+    if (dot) dot.classList.toggle("is-error", !ok);
+    if (live) live.classList.toggle("is-error", !ok);
+    if (!label) return;
+    if (!ok) label.textContent = t("Connexion interrompue…", "Connection lost…");
+    else label.textContent = updatedLabel();
+  }
+
+  function syncAdminAria() {
+    var tabs = document.querySelector(".admin-mode-tabs");
+    if (tabs) tabs.setAttribute("aria-label", t("Réservations et commandes", "Reservations and orders"));
+    var manualCal = document.getElementById("manual-calendar");
+    if (manualCal) manualCal.setAttribute("aria-label", t("Date", "Date"));
+    var quick = document.querySelector(".admin-quick");
+    if (quick) quick.setAttribute("aria-label", t("Date", "Date"));
+    var view = document.querySelector(".admin-view-toggle");
+    if (view) view.setAttribute("aria-label", t("Affichage", "View"));
+    var push = document.getElementById("push-toggle");
+    if (push) push.setAttribute("aria-label", t("Notifications", "Notifications"));
+  }
+
   function markUpdated() {
     lastUpdatedAt = Date.now();
-    var label = document.getElementById("admin-updated");
-    if (label) label.textContent = updatedLabel();
+    reservationPollOk = true;
+    syncLiveState();
   }
 
   function showToast(message) {
@@ -1972,12 +2112,15 @@
   function renderPendingBanner() {
     var banner = document.getElementById("pending-banner");
     if (!banner) return;
-    var count = pendingAllCount;
+    var count = (pendingAllCount || 0) + (TAKEOUT_ADMIN_ON ? (takeoutPendingCount || 0) : 0);
     banner.hidden = !count;
     if (!count) { banner.innerHTML = ""; return; }
     banner.innerHTML = "";
     var left = document.createElement("span");
-    left.textContent = "🪷 " + count + " " + t(count > 1 ? "réservations en attente" : "réservation en attente", count > 1 ? "pending reservations" : "pending reservation");
+    var parts = [];
+    if (pendingAllCount) parts.push(pendingAllCount + " " + t(pendingAllCount > 1 ? "réservations en attente" : "réservation en attente", pendingAllCount > 1 ? "pending reservations" : "pending reservation"));
+    if (TAKEOUT_ADMIN_ON && takeoutPendingCount) parts.push(takeoutPendingCount + " " + t(takeoutPendingCount > 1 ? "commandes en attente" : "commande en attente", takeoutPendingCount > 1 ? "pending orders" : "pending order"));
+    left.textContent = "🪷 " + parts.join(" · ");
     var sub = document.createElement("span");
     sub.className = "pending-banner-sub";
     sub.textContent = t("Toutes les dates — touchez pour voir", "All dates — tap to view");
@@ -2000,6 +2143,7 @@
     if (knownRows) {
       pendingAllCount = countPendingAll(knownRows);
       renderPendingBanner();
+      if (typeof syncTakeoutBadges === "function") syncTakeoutBadges();
       return;
     }
     if (pendingFetchInFlight) return;
@@ -2047,6 +2191,7 @@
     fetch("/api/reservations?" + params.toString(), { credentials: "same-origin" })
       .then(function (res) {
         if (res.status === 401) { showLogin(); return null; }
+        if (!res.ok) throw new Error("poll");
         return res.json();
       })
       .then(function (data) {
@@ -2055,6 +2200,8 @@
           queuedLoad = options;
           return;
         }
+        reservationPollOk = true;
+        syncLiveState();
         // Authoritative allowed-table list from the staff endpoint.
         if (Array.isArray(data.tables) && data.tables.length) {
           var allowed = data.tables.map(function (x) { return String(x).trim().toLowerCase(); })
@@ -2066,7 +2213,10 @@
         if (!date) refreshPendingBanner(data.reservations || []);
         else refreshPendingBanner();
       })
-      .catch(function () {})
+      .catch(function () {
+        reservationPollOk = false;
+        syncLiveState();
+      })
       .then(function () {
         loadInFlight = false;
         if (queuedLoad) {
@@ -2082,6 +2232,7 @@
     pollTimer = setInterval(function () {
       if (panel.hidden || document.visibilityState !== "visible") return;
       load();
+      if (TAKEOUT_ADMIN_ON && typeof loadTakeoutOrders === "function") loadTakeoutOrders();
     }, 10000);
   }
 
@@ -2096,38 +2247,43 @@
   }
 
   function updateStatusAndSms(row, status) {
-    var next = {
-      id: row.id,
-      name: row.name,
-      phone: row.phone,
-      date: row.date,
-      time: row.time,
-      partySize: row.partySize,
-      confirmationCode: row.confirmationCode,
-      status: status,
-    };
-    latestRows = latestRows.map(function (item) {
-      return item.id === row.id ? Object.assign({}, item, { status: status }) : item;
-    });
-    renderedFingerprint = rowsFingerprint(latestRows);
+    if (statusActionInFlight[row.id]) return;
+    statusActionInFlight[row.id] = true;
     dataEpoch += 1;
     renderCurrent();
-    refreshPendingBanner();
-    var request = fetch("/api/reservations/" + row.id, {
+    fetch("/api/reservations/" + row.id, {
       method: "PATCH",
       credentials: "same-origin",
-      keepalive: true,
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ status: status }),
-    });
-    openSms(next);
-    request.then(function (res) {
-      if (!res.ok) throw new Error("patch");
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) { return { ok: res.ok, data: data }; });
+    }).then(function (result) {
+      if (!result.ok) throw new Error("patch");
+      var saved = result.data && (result.data.reservation || result.data);
+      var next = {
+        id: row.id,
+        name: (saved && saved.name) || row.name,
+        phone: (saved && saved.phone) || row.phone,
+        date: (saved && saved.date) || row.date,
+        time: (saved && saved.time) || row.time,
+        partySize: (saved && saved.partySize) || row.partySize,
+        confirmationCode: (saved && saved.confirmationCode) || row.confirmationCode,
+        status: status,
+      };
+      latestRows = latestRows.map(function (item) {
+        return item.id === row.id ? Object.assign({}, item, saved && typeof saved === "object" ? saved : {}, { status: status }) : item;
+      });
+      renderedFingerprint = rowsFingerprint(latestRows);
       if (status === "cancelled" && phoneDigits(row.phone).length === 10) focusSms = true;
+      openSms(next);
       load();
     }).catch(function () {
       showBanner(t("La réservation n'a pas pu être mise à jour.", "The reservation could not be updated."));
       load();
+    }).then(function () {
+      delete statusActionInFlight[row.id];
+      renderCurrent();
     });
   }
 
@@ -2170,6 +2326,8 @@
     renderedFingerprint = "";
     load({ forceRender: true });
     if (typeof loadClosures === "function") loadClosures();
+    if (TAKEOUT_ADMIN_ON && typeof loadTakeoutOrders === "function") loadTakeoutOrders();
+    if (typeof setAdminMode === "function") setAdminMode("reservations");
     startPolling();
   }
 
@@ -2201,7 +2359,10 @@
   document.getElementById("date-tomorrow").addEventListener("click", function () { setDateFilter(nextOpenDay(torontoToday())); });
   document.getElementById("date-all").addEventListener("click", function () { setDateFilter(""); });
   var pendingBannerBtn = document.getElementById("pending-banner");
-  if (pendingBannerBtn) pendingBannerBtn.addEventListener("click", showAllPending);
+  if (pendingBannerBtn) pendingBannerBtn.addEventListener("click", function () {
+    if (TAKEOUT_ADMIN_ON && !pendingAllCount && takeoutPendingCount) { setAdminMode("orders"); loadTakeoutOrders(); return; }
+    showAllPending();
+  });
   document.getElementById("filter-status").addEventListener("change", function () {
     syncKpiButtons();
     load({ forceRender: true });
@@ -2860,10 +3021,12 @@
   var historyRows = null;
   var historyAuditRow = null;
   var historyAuditEntries = null;
+  var deletedTakeoutOrders = null;
   function historyEl(id) { return document.getElementById(id); }
   function syncHistory() {
     if (!historyRows && !historyAuditRow) return;
     renderHistoryRows();
+    if (deletedTakeoutOrders) renderDeletedTakeoutHistory(deletedTakeoutOrders);
     if (historyAuditRow) renderHistoryAudit();
   }
   function historyUnavailable() {
@@ -2903,8 +3066,93 @@
         historyRows = result.data.reservations || result.data.rows || [];
         if (st) st.textContent = historyRows.length + " " + t("réservation(s)", "reservation(s)");
         renderHistoryRows();
+        loadDeletedTakeoutHistory();
       })
       .catch(function () { historyUnavailable(); });
+  }
+  function takeoutHistoryMatches(order, query) {
+    if (!query) return true;
+    var hay = [order.orderCode, order.customerName, order.phone, order.email].join(" ").toLowerCase();
+    return hay.indexOf(query.toLowerCase()) !== -1;
+  }
+  function loadDeletedTakeoutHistory() {
+    var box = historyEl("history-takeout");
+    if (!box) return;
+    if (!TAKEOUT_ADMIN_ON) { box.innerHTML = ""; return; }
+    fetch("/api/takeout/orders?deleted=1", { credentials: "same-origin" })
+      .then(function (res) {
+        if (res.status === 401) { showLogin(); return null; }
+        return res.ok ? res.json() : { orders: [] };
+      })
+      .then(function (data) {
+        if (!data) return;
+        var q = historyEl("history-q");
+        var query = q && q.value.trim() ? q.value.trim() : "";
+        deletedTakeoutOrders = (data.orders || []).filter(function (order) { return takeoutHistoryMatches(order, query); });
+        renderDeletedTakeoutHistory(deletedTakeoutOrders);
+      })
+      .catch(function () { box.innerHTML = ""; });
+  }
+  function renderDeletedTakeoutHistory(orders) {
+    var box = historyEl("history-takeout");
+    if (!box) return;
+    box.innerHTML = "";
+    var heading = document.createElement("h3");
+    heading.textContent = t("Commandes supprimées", "Deleted takeout orders");
+    box.appendChild(heading);
+    if (!orders.length) {
+      var none = document.createElement("p");
+      none.className = "history-meta";
+      none.textContent = t("Aucune commande supprimée.", "No deleted takeout orders.");
+      box.appendChild(none);
+      return;
+    }
+    orders.forEach(function (order) {
+      var el = document.createElement("div");
+      el.className = "history-row is-deleted";
+      var title = document.createElement("strong");
+      title.textContent = (order.orderCode || "") + " · " + (order.customerName || "");
+      var meta = document.createElement("span");
+      meta.className = "history-meta";
+      meta.textContent = [formatPickupWhen(order.pickupDate, order.pickupTime), order.phone || "", orderStatusLabel(order.status)].filter(Boolean).join(" · ");
+      var badge = document.createElement("span");
+      badge.className = "history-badge";
+      badge.textContent = t("Supprimée", "Deleted");
+      var restore = document.createElement("button");
+      restore.type = "button";
+      restore.className = "btn btn-primary history-restore";
+      restore.textContent = t("Restaurer", "Restore");
+      if (restoreInFlight["takeout:" + order.id]) {
+        restore.disabled = true;
+        restore.textContent = t("Restauration…", "Restoring…");
+      }
+      restore.addEventListener("click", function (event) {
+        event.stopPropagation();
+        if (restoreInFlight["takeout:" + order.id]) return;
+        restoreInFlight["takeout:" + order.id] = true;
+        restore.disabled = true;
+        restore.textContent = t("Restauration…", "Restoring…");
+        fetch("/api/takeout/orders/" + encodeURIComponent(order.id) + "/restore", { method: "POST", credentials: "same-origin" })
+          .then(function (res) { if (!res.ok) throw new Error("restore"); })
+          .then(function () {
+            delete restoreInFlight["takeout:" + order.id];
+            showBanner(t("Commande restaurée.", "Order restored."));
+            loadHistory();
+            loadTakeoutOrders();
+          })
+          .catch(function () {
+            delete restoreInFlight["takeout:" + order.id];
+            restore.disabled = false;
+            restore.textContent = t("Restaurer", "Restore");
+            showBanner(t("La commande n'a pas pu être restaurée.", "The order could not be restored."));
+          });
+      });
+      el.appendChild(title);
+      el.appendChild(meta);
+      el.appendChild(badge);
+      el.appendChild(restore);
+      box.appendChild(el);
+    });
   }
   function renderHistoryRows() {
     var box = historyEl("history-results");
@@ -2941,14 +3189,30 @@
         restore.type = "button";
         restore.className = "btn btn-primary history-restore";
         restore.textContent = t("Restaurer", "Restore");
+        if (restoreInFlight["res:" + row.id]) {
+          restore.disabled = true;
+          restore.textContent = t("Restauration…", "Restoring…");
+        }
         restore.addEventListener("click", function (event) {
           event.stopPropagation();
+          if (restoreInFlight["res:" + row.id]) return;
+          restoreInFlight["res:" + row.id] = true;
           restore.disabled = true;
           restore.textContent = t("Restauration…", "Restoring…");
           fetch("/api/reservations/" + encodeURIComponent(row.id) + "/restore", { method: "POST", credentials: "same-origin" })
             .then(function (res) { if (!res.ok) throw new Error("restore"); })
-            .then(function () { showBanner(t("Réservation restaurée.", "Reservation restored.")); loadHistory(); load({ forceRender: true }); })
-            .catch(function () { restore.disabled = false; restore.textContent = t("Restaurer", "Restore"); historyUnavailable(); });
+            .then(function () {
+              delete restoreInFlight["res:" + row.id];
+              showBanner(t("Réservation restaurée.", "Reservation restored."));
+              loadHistory();
+              load({ forceRender: true });
+            })
+            .catch(function () {
+              delete restoreInFlight["res:" + row.id];
+              restore.disabled = false;
+              restore.textContent = t("Restaurer", "Restore");
+              historyUnavailable();
+            });
         });
         el.appendChild(restore);
       }
@@ -3214,6 +3478,319 @@
   });
   var closureAdd = closuresEl("closure-add");
   if (closureAdd) closureAdd.addEventListener("click", addClosure);
+
+  function moneyCents(cents) {
+    return (Number(cents || 0) / 100).toFixed(2).replace(".", ",") + " $";
+  }
+  function orderStatusLabel(status) {
+    if (status === "confirmed") return t("Confirmée", "Confirmed");
+    if (status === "ready") return t("Prête", "Ready");
+    if (status === "cancelled") return t("Refusée", "Declined");
+    return t("En attente", "Pending");
+  }
+  function pickupSlots() {
+    var slots = [];
+    for (var minutes = 17 * 60; minutes <= 20 * 60; minutes += 15) {
+      slots.push(String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0"));
+    }
+    return slots;
+  }
+  function selectedPickupTime(order) {
+    var slots = pickupSlots();
+    var requested = typeof order.pickupTime === "string" ? order.pickupTime.trim() : "";
+    if (slots.indexOf(requested) !== -1) return requested;
+    return slots[0];
+  }
+  function pickupTimeSelectHtml(order) {
+    var current = selectedPickupTime(order);
+    var html = "<label>" + t("Heure de ramassage", "Pickup time") + "<select data-pickup=\"" + escapeHtml(order.id) + "\">";
+    pickupSlots().forEach(function (value) {
+      html += "<option value=\"" + value + "\"" + (value === current ? " selected" : "") + ">" + formatTime(value) + "</option>";
+    });
+    return html + "</select></label>";
+  }
+  function takeoutReadyBody(order) {
+    if (order.lang === "en") {
+      return "Hi " + order.customerName + ", your Bali-Lotus order (" + order.orderCode + ") is ready for pickup at 3185 chemin Sainte-Foy. Pay at pickup. Thank you!";
+    }
+    return "Bonjour " + order.customerName + ", votre commande Bali-Lotus (" + order.orderCode + ") est prête pour ramassage au 3185, chemin Sainte-Foy. Paiement sur place. Merci!";
+  }
+  function takeoutSmsHref(order) {
+    var digits = phoneDigits(order.phone);
+    var body = encodeURIComponent(takeoutReadyBody(order));
+    var ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    return "sms:+1" + digits + (ios ? "&body=" : "?body=") + body;
+  }
+  function openTakeoutSms(order) {
+    var link = document.createElement("a");
+    link.href = takeoutSmsHref(order);
+    link.setAttribute("aria-hidden", "true");
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+  function setAdminMode(mode) {
+    if (!TAKEOUT_ADMIN_ON) mode = "reservations";
+    adminMode = mode;
+    var tabs = document.querySelector(".admin-mode-tabs");
+    var reservations = document.getElementById("reservations-view");
+    var orders = document.getElementById("orders-panel");
+    var tabRes = document.getElementById("tab-reservations");
+    var tabOrders = document.getElementById("tab-orders");
+    if (tabs) tabs.hidden = !TAKEOUT_ADMIN_ON;
+    if (reservations) reservations.hidden = mode !== "reservations";
+    if (orders) orders.hidden = !TAKEOUT_ADMIN_ON || mode !== "orders";
+    if (tabRes) tabRes.setAttribute("aria-selected", mode === "reservations" ? "true" : "false");
+    if (tabOrders) tabOrders.setAttribute("aria-selected", mode === "orders" ? "true" : "false");
+    syncAdminHeading();
+  }
+  function syncTakeoutBadges() {
+    var resBadge = document.getElementById("badge-reservations");
+    var orderBadge = document.getElementById("badge-orders");
+    if (resBadge) {
+      resBadge.hidden = !pendingAllCount;
+      resBadge.textContent = pendingAllCount ? String(pendingAllCount) : "";
+    }
+    if (orderBadge) {
+      orderBadge.hidden = !takeoutPendingCount;
+      orderBadge.textContent = takeoutPendingCount ? String(takeoutPendingCount) : "";
+    }
+  }
+  function emailPreviewText(preview, order) {
+    if (!preview) return "";
+    var text = (preview.subject ? preview.subject + "\n\n" : "") + (preview.text || "");
+    var code = order && order.orderCode ? String(order.orderCode) : "";
+    if (code) text = text.replace(/\bBT-[A-Z0-9]+\b/g, code);
+    return text;
+  }
+  function previewKey(order) {
+    return String((order && (order.id || order.orderCode)) || "");
+  }
+  function captureOpenEmailPreviews() {
+    var listEl = document.getElementById("orders-list");
+    if (!listEl) return;
+    listEl.querySelectorAll("details.order-emails").forEach(function (details) {
+      var card = details.closest("[data-order]");
+      var key = card ? card.getAttribute("data-order") : "";
+      if (!key) return;
+      if (details.open) openEmailPreviews[key] = true;
+      else delete openEmailPreviews[key];
+    });
+  }
+  function renderTakeoutOrders() {
+    var listEl = document.getElementById("orders-list");
+    var emptyEl = document.getElementById("orders-empty");
+    if (!listEl) return;
+    captureOpenEmailPreviews();
+    takeoutPendingCount = takeoutOrders.filter(function (order) { return order.status === "pending"; }).length;
+    syncTakeoutBadges();
+    if (typeof renderPendingBanner === "function") renderPendingBanner();
+    if (!takeoutOrders.length) {
+      listEl.innerHTML = "";
+      if (emptyEl) { emptyEl.hidden = false; emptyEl.textContent = t("Aucune commande pour emporter.", "No takeout orders."); }
+      return;
+    }
+    if (emptyEl) emptyEl.hidden = true;
+    listEl.innerHTML = takeoutOrders.map(function (order) {
+      var items = (order.items || []).map(function (item) {
+        var choice = item.comboChoiceNameFr ? " — " + item.comboChoiceNameFr : "";
+        return "<li>" + item.qty + " × " + item.nameFr + choice + " · " + moneyCents(item.lineTotalCents) + "</li>";
+      }).join("");
+      var pickup = order.pickupDate || order.pickupTime
+        ? "<p class=\"order-meta\">" + t("Ramassage", "Pickup") + " : " + escapeHtml(formatPickupWhen(order.pickupDate, order.pickupTime)) + "</p>"
+        : "";
+      var actions = "";
+      if (order.status === "pending") {
+        actions += pickupTimeSelectHtml(order);
+        var actionBusy = !!takeoutActionInFlight[order.id] || takeoutDeleteInFlightId === order.id;
+        actions += "<button type=\"button\" class=\"btn btn-primary\" data-confirm=\"" + order.id + "\"" + (actionBusy ? " disabled" : "") + ">" + t("Confirmer", "Confirm") + "</button>";
+        actions += "<button type=\"button\" class=\"btn btn-ghost\" data-cancel=\"" + order.id + "\"" + (actionBusy ? " disabled" : "") + ">" + t("Refuser", "Decline") + "</button>";
+      }
+      if (order.status === "pending" || order.status === "confirmed") {
+        var readyBusy = !!takeoutActionInFlight[order.id];
+        actions += "<button type=\"button\" class=\"btn btn-primary\" data-ready=\"" + order.id + "\"" + (readyBusy ? " disabled" : "") + ">" + t("Prête (SMS)", "Ready (SMS)") + "</button>";
+      }
+      if (order.status === "ready") {
+        actions += "<a class=\"btn btn-ghost\" data-sms-ready=\"" + order.id + "\" href=\"" + escapeHtml(takeoutSmsHref(order)) + "\">" + t("SMS prête", "Ready SMS") + "</a>";
+      }
+      var takeoutConfirming = pendingTakeoutDeleteId === order.id;
+      var takeoutBusy = takeoutDeleteInFlightId === order.id;
+      actions += "<button type=\"button\" class=\"btn btn-ghost danger" + (takeoutConfirming ? " is-confirming" : "") + "\" data-delete-order=\"" + order.id + "\" aria-pressed=\"" + (takeoutConfirming ? "true" : "false") + "\"" + (takeoutBusy ? " disabled" : "") + ">" + (takeoutBusy ? t("Suppression…", "Deleting…") : (takeoutConfirming ? t("Confirmer ?", "Confirm?") : t("Supprimer", "Delete"))) + "</button>";
+      var previews = order.emailPreviews || {};
+      var emails = "<details class=\"order-emails\"" + (openEmailPreviews[previewKey(order)] ? " open" : "") + "><summary>" + t("Courriels (aperçu)", "Emails (preview)") + "</summary>";
+      if (previews.customerPending) emails += "<h4>" + t("Client — en attente", "Customer — pending") + "</h4><pre>" + escapeHtml(emailPreviewText(previews.customerPending, order)) + "</pre>";
+      if (previews.managerAlert) emails += "<h4>" + t("Alerte gérant", "Manager alert") + "</h4><pre>" + escapeHtml(emailPreviewText(previews.managerAlert, order)) + "</pre>";
+      if (previews.customerConfirmed) emails += "<h4>" + t("Client — confirmée", "Customer — confirmed") + "</h4><pre>" + escapeHtml(emailPreviewText(previews.customerConfirmed, order)) + "</pre>";
+      if (previews.cancelled) emails += "<h4>" + t("Client — refusée", "Customer — cancelled") + "</h4><pre>" + escapeHtml(emailPreviewText(previews.cancelled, order)) + "</pre>";
+      if (previews.customerReady) emails += "<h4>" + t("Client — prête", "Customer — ready") + "</h4><pre>" + escapeHtml(emailPreviewText(previews.customerReady, order)) + "</pre>";
+      if (previews.ready) emails += "<h4>" + t("Client — prête", "Customer — ready") + "</h4><pre>" + escapeHtml(emailPreviewText(previews.ready, order)) + "</pre>";
+      emails += "</details>";
+      return "<article class=\"order-card\" data-order=\"" + order.id + "\">" +
+        "<div class=\"order-card-head\"><p class=\"order-code\">" + order.orderCode + "</p><span class=\"order-status is-" + order.status + "\">" + orderStatusLabel(order.status) + "</span></div>" +
+        "<p class=\"order-meta\">" + escapeHtml(formatOrderStamp(order.createdAt || order.created_at || "")) + "</p>" +
+        "<p class=\"order-meta\">" + escapeHtml(order.customerName) + " · <a href=\"tel:" + escapeHtml(order.phone) + "\">" + escapeHtml(order.phone) + "</a> · " + escapeHtml(order.email) + "</p>" +
+        "<ul class=\"order-items\">" + items + "</ul>" +
+        (order.notes ? "<p class=\"order-note\">" + escapeHtml(order.notes) + "</p>" : "") +
+        "<p class=\"order-totals\">" + t("Sous-total", "Subtotal") + " " + moneyCents(order.subtotalCents) + " · TPS " + moneyCents(order.gstCents) + " · TVQ " + moneyCents(order.qstCents) + " · Total " + moneyCents(order.totalCents) + "</p>" +
+        pickup +
+        "<div class=\"order-actions\">" + actions + "</div>" +
+        emails +
+        "</article>";
+    }).join("");
+  }
+  function escapeHtml(value) {
+    return String(value || "").replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; });
+  }
+  function takeoutOrdersFingerprint(orders) {
+    return (orders || []).map(function (order) {
+      return [order.id, order.orderCode, order.status, order.pickupDate, order.pickupTime, order.deleted_at || order.deletedAt || "", order.customerName, order.phone, order.totalCents, JSON.stringify(order.emailPreviews || {})].join(":");
+    }).join("|");
+  }
+  function loadTakeoutOrders() {
+    if (!TAKEOUT_ADMIN_ON || panel.hidden) return;
+    fetch("/api/takeout/orders", { credentials: "same-origin" })
+      .then(function (res) {
+        if (res.status === 401) { showLogin(); return null; }
+        if (!res.ok) throw new Error("poll");
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data) return;
+        takeoutPollOk = true;
+        syncLiveState();
+        var next = data.orders || [];
+        var fingerprint = takeoutOrdersFingerprint(next);
+        takeoutOrders = next;
+        if (fingerprint !== renderedTakeoutFingerprint) {
+          renderedTakeoutFingerprint = fingerprint;
+          renderTakeoutOrders();
+        }
+      })
+      .catch(function () {
+        takeoutPollOk = false;
+        syncLiveState();
+      });
+  }
+  function removeTakeoutOrder(id) {
+    takeoutDeleteInFlightId = id;
+    renderTakeoutOrders();
+    fetch("/api/takeout/orders/" + encodeURIComponent(id), { method: "DELETE", credentials: "same-origin" })
+      .then(function (res) {
+        takeoutDeleteInFlightId = "";
+        if (!res.ok) throw new Error("delete");
+        showBanner("");
+        loadTakeoutOrders();
+      })
+      .catch(function () {
+        takeoutDeleteInFlightId = "";
+        showBanner(t("La commande n'a pas pu être supprimée.", "The order could not be deleted."));
+        loadTakeoutOrders();
+      });
+  }
+  function patchTakeout(id, body) {
+    return fetch("/api/takeout/orders/" + encodeURIComponent(id), {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body)
+    }).then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); });
+  }
+  var tabReservations = document.getElementById("tab-reservations");
+  var tabOrders = document.getElementById("tab-orders");
+  if (tabReservations) tabReservations.addEventListener("click", function () { setAdminMode("reservations"); });
+  if (tabOrders) tabOrders.addEventListener("click", function () { if (!TAKEOUT_ADMIN_ON) return; setAdminMode("orders"); loadTakeoutOrders(); });
+  if (typeof setAdminMode === "function") setAdminMode("reservations");
+  var ordersList = document.getElementById("orders-list");
+  if (ordersList) ordersList.addEventListener("toggle", function (e) {
+    var details = e.target;
+    if (!details || !details.classList || !details.classList.contains("order-emails")) return;
+    var card = details.closest("[data-order]");
+    var key = card ? card.getAttribute("data-order") : "";
+    if (!key) return;
+    if (details.open) openEmailPreviews[key] = true;
+    else delete openEmailPreviews[key];
+  }, true);
+  if (ordersList) ordersList.addEventListener("click", function (e) {
+    var confirmBtn = e.target.closest("[data-confirm]");
+    var cancelBtn = e.target.closest("[data-cancel]");
+    var readyBtn = e.target.closest("[data-ready]");
+    var deleteBtn = e.target.closest("[data-delete-order]");
+    if (deleteBtn) {
+      var deleteId = deleteBtn.getAttribute("data-delete-order");
+      if (takeoutDeleteInFlightId) return;
+      if (pendingTakeoutDeleteId === deleteId) {
+        if (pendingTakeoutDeleteTimer) clearTimeout(pendingTakeoutDeleteTimer);
+        pendingTakeoutDeleteTimer = 0;
+        pendingTakeoutDeleteId = "";
+        removeTakeoutOrder(deleteId);
+        return;
+      }
+      if (pendingTakeoutDeleteTimer) clearTimeout(pendingTakeoutDeleteTimer);
+      pendingTakeoutDeleteId = deleteId;
+      pendingTakeoutDeleteTimer = setTimeout(function () {
+        pendingTakeoutDeleteTimer = 0;
+        if (pendingTakeoutDeleteId !== deleteId) return;
+        pendingTakeoutDeleteId = "";
+        renderTakeoutOrders();
+      }, 5000);
+      renderTakeoutOrders();
+      return;
+    }
+    if (confirmBtn) {
+      var confirmId = confirmBtn.getAttribute("data-confirm");
+      if (takeoutActionInFlight[confirmId]) return;
+      takeoutActionInFlight[confirmId] = true;
+      confirmBtn.disabled = true;
+      var timeInput = ordersList.querySelector('[data-pickup="' + confirmId + '"]');
+      var currentOrder = takeoutOrders.find(function (order) { return order.id === confirmId; });
+      patchTakeout(confirmId, { status: "confirmed", pickupTime: timeInput ? timeInput.value : "", pickupDate: currentOrder && currentOrder.pickupDate ? currentOrder.pickupDate : "" }).then(function (result) {
+        if (!result.ok) throw new Error("confirm");
+        loadTakeoutOrders();
+      }).catch(function () {
+        showBanner(t("La commande n'a pas pu être confirmée.", "The order could not be confirmed."));
+      }).then(function () {
+        delete takeoutActionInFlight[confirmId];
+        renderTakeoutOrders();
+      });
+      return;
+    }
+    if (cancelBtn) {
+      var cancelId = cancelBtn.getAttribute("data-cancel");
+      if (takeoutActionInFlight[cancelId]) return;
+      takeoutActionInFlight[cancelId] = true;
+      cancelBtn.disabled = true;
+      patchTakeout(cancelBtn.getAttribute("data-cancel"), { status: "cancelled" }).then(function (result) {
+        if (!result.ok) throw new Error("cancel");
+        loadTakeoutOrders();
+      }).catch(function () {
+        showBanner(t("La commande n'a pas pu être refusée.", "The order could not be declined."));
+      }).then(function () {
+        delete takeoutActionInFlight[cancelId];
+        renderTakeoutOrders();
+      });
+      return;
+    }
+    if (readyBtn) {
+      e.preventDefault();
+      var readyId = readyBtn.getAttribute("data-ready");
+      if (takeoutActionInFlight[readyId]) return;
+      takeoutActionInFlight[readyId] = true;
+      readyBtn.disabled = true;
+      var current = takeoutOrders.find(function (order) { return order.id === readyId; });
+      patchTakeout(readyId, { status: "ready" }).then(function (result) {
+        if (!result.ok) throw new Error("ready");
+        var order = result.data.order || current;
+        loadTakeoutOrders();
+        if (order) openTakeoutSms(order);
+      }).catch(function () {
+        showBanner(t("La commande n'a pas pu être marquée prête.", "The order could not be marked ready."));
+      }).then(function () {
+        delete takeoutActionInFlight[readyId];
+        renderTakeoutOrders();
+      });
+    }
+  });
 
   fetch("/api/staff/session", { credentials: "same-origin" })
     .then(function (res) { return res.json(); })
