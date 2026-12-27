@@ -170,8 +170,7 @@
   function formatTime(hhmm) {
     var h = Number(hhmm.slice(0, 2));
     var m = hhmm.slice(3);
-    if (lang() === "fr") return h + " h " + m;
-    return (h % 12 || 12) + ":" + m + " " + (h >= 12 ? "PM" : "AM");
+    return (h % 12 || 12) + ":" + m;
   }
 
   function formatDateShort(dateStr) {
