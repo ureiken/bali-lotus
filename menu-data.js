@@ -38,7 +38,7 @@ window.BL_MENU = {
         opts: [ { n: ["Aux légumes", "With vegetables"], p: "25,95" }, { n: ["Poulet", "Chicken"], p: "26,95" }, { n: ["Suprême de crabe (goberge) et crevettes", "Crab supreme (pollock) and shrimp"], p: "26,95" } ] },
       { n: ["Soupe Phnom Penh", "Phnom Penh Soup"], includesSide: true, d: ["Soupe repas dans un bouillon exquis, servie avec vermicelle de riz", "A meal-sized soup in an exquisite broth, served with rice vermicelli"],
         opts: [ { n: ["Bœuf", "Beef"], p: "17,95" }, { n: ["Crevettes", "Shrimp"], p: "19,95" } ] },
-      { n: ["Poulet Général Tao", "General Tao Chicken"], d: ["Poulet croustillant nappé d'une généreuse sauce tao servi avec du riz", "Crispy chicken topped with a generous Tao sauce, served with rice"], p: "26,95" }
+      { n: ["Poulet Général Tao", "General Tao Chicken"], includesSide: true, d: ["Poulet croustillant nappé d'une généreuse sauce tao servi avec du riz", "Crispy chicken topped with a generous Tao sauce, served with rice"], p: "26,95" }
     ]},
     { id: "poulet", fr: "Poulet", en: "Chicken", items: [
       { n: ["Brochettes orientales", "Oriental Skewers"], s: 1, d: ["Brochettes de poulet nappées d'une sauce aux oignons doux", "Chicken skewers topped with sweet onion sauce"], p: "21,95" },
