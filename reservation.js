@@ -69,13 +69,83 @@
     return formatPhoneGroups(value);
   }
 
+  var CONTROL_OR_ZERO_WIDTH_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\u200B-\u200D\uFEFF]/;
+  var HTML_OR_SCRIPT_RE = /[<>]|<\s*\/?\s*[a-z]|javascript\s*:|data\s*:\s*text\/html|\bon[a-z]+\s*=/i;
+  var EXPLICIT_URL_RE = /(?:https?:\/\/|www\.)\S+/i;
+  var BARE_URL_LONG_TLD_RE = /(?:^|[\s([{"'])[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9-]+)*\.(?:com|net|org|info|biz|xyz|top|click|link)(?:\/[^\s]*)?(?=$|[\s)\]}"',;:!?])/;
+  var BARE_URL_SHORT_TLD_RE = /(?:^|[\s([{"'])(?:[a-z0-9-]+\.[a-z0-9-]+\.(?:ca|io|co|ru|cn|me|gg|ly)(?:\/[^\s]*)?|[a-z0-9-]+\.(?:ca|io|co|ru|cn|me|gg|ly)\/[^\s]+)(?=$|[\s)\]}"',;:!?])/;
+
+  function hasUrlLikeText(raw) {
+    var s = String(raw || "");
+    return EXPLICIT_URL_RE.test(s) || BARE_URL_LONG_TLD_RE.test(s) || BARE_URL_SHORT_TLD_RE.test(s);
+  }
+  var GUEST_NAME_ALLOWED_RE = /^[A-Za-z\u00C0-\u024F\s'.\u2019-]+$/;
+  var JUNK_NAME_TOKENS = {
+    asdf: 1, asdfg: 1, asdfgh: 1, qwerty: 1, qwert: 1, azerty: 1, zxcv: 1, zxcvb: 1,
+    fake: 1, spam: 1, bot: 1, admin: 1, root: 1, "null": 1, "undefined": 1,
+    none: 1, "n/a": 1, na: 1, foo: 1, bar: 1, baz: 1, abc: 1, abcd: 1, abcde: 1, xyz: 1, xxx: 1, xxxx: 1
+  };
+  var SEQUENTIAL_DIGITS = {
+    "0123456789": 1, "1234567890": 1, "9876543210": 1, "0987654321": 1,
+    "0123456": 1, "1234567": 1, "2345678": 1, "3456789": 1, "7654321": 1, "9876543": 1
+  };
+
+  function hasDisallowedMarkup(raw) {
+    var s = String(raw || "");
+    return CONTROL_OR_ZERO_WIDTH_RE.test(s) || HTML_OR_SCRIPT_RE.test(s);
+  }
+
+  function isValidGuestName(raw) {
+    var name = String(raw || "").replace(/\s+/g, " ").trim();
+    if (name.length < 2 || hasDisallowedMarkup(raw) || hasUrlLikeText(name)) return false;
+    if (!GUEST_NAME_ALLOWED_RE.test(name)) return false;
+    var letters = (name.match(/[A-Za-z\u00C0-\u024F]/g) || []).join("").toLowerCase();
+    if (letters.length < 2) return false;
+    var uniq = {};
+    for (var i = 0; i < letters.length; i++) uniq[letters.charAt(i)] = 1;
+    if (Object.keys(uniq).length < 2) return false;
+    if (/(.)\1{3,}/.test(letters)) return false;
+    var tokens = name.toLowerCase().split(/[\s'.\u2019-]+/).filter(Boolean);
+    if (!tokens.length) return false;
+    var allJunk = tokens.every(function (tok) { return !!JUNK_NAME_TOKENS[tok]; });
+    return !allJunk;
+  }
+
+  function isValidNanpPhone(raw) {
+    if (hasDisallowedMarkup(raw)) return false;
+    var d = nationalDigits(raw);
+    if (!/^[2-9]\d{2}[2-9]\d{6}$/.test(d)) return false;
+    if (/^(\d)\1{9}$/.test(d)) return false;
+    var local = d.slice(3);
+    if (/^(\d)\1{6}$/.test(local)) return false;
+    if (SEQUENTIAL_DIGITS[d] || SEQUENTIAL_DIGITS[local]) return false;
+    if (/^\d{3}55501\d{2}$/.test(d)) return false;
+    if (/^\d{3}5555555$/.test(d)) return false;
+    return true;
+  }
+
+  function isValidEmail(raw) {
+    var s = String(raw || "").trim();
+    if (!s) return true;
+    return !hasDisallowedMarkup(raw) && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/.test(s);
+  }
+
+  function isValidNotes(raw) {
+    var s = String(raw || "").trim();
+    if (!s) return true;
+    return !hasDisallowedMarkup(raw) && !hasUrlLikeText(s);
+  }
+
   var fieldErrors = {};
-  var fieldOrder = ["date", "time", "name", "phone", "verification"];
+  var fieldOrder = ["date", "time", "name", "phone", "email", "notes", "verification"];
 
   function fieldMessage(key) {
-    if (key === "name") return t("Veuillez entrer votre nom.", "Please enter your name.");
-    if (key === "phone-missing") return t("Veuillez entrer votre numéro de téléphone (10 chiffres, ex. 418 555-1234).", "Please enter your phone number (10 digits, e.g. 418 555-1234).");
-    if (key === "phone-invalid") return t("Format de téléphone invalide : veuillez entrer 10 chiffres (indicatif régional + 7 chiffres, ex. 418 555-1234).", "Invalid phone format: please enter 10 digits (area code + 7 digits, e.g. 418 555-1234).");
+    if (key === "name") return t("Veuillez entrer votre nom complet (au moins 2 lettres, sans lien ni balise).", "Please enter your full name (at least 2 letters, no links or markup).");
+    if (key === "name-markup") return t("Veuillez entrer un nom valide (lettres uniquement, sans lien ni balise).", "Please enter a valid name (letters only, no links or markup).");
+    if (key === "phone-missing") return t("Veuillez entrer votre numéro de téléphone (10 chiffres, ex. 418 656-6667).", "Please enter your phone number (10 digits, e.g. 418 656-6667).");
+    if (key === "phone-invalid") return t("Numéro de téléphone invalide : veuillez entrer un numéro nord-américain valide à 10 chiffres (ex. 418 656-6667).", "Invalid phone number: please enter a valid 10-digit North American phone number (e.g. 418 656-6667).");
+    if (key === "email-invalid") return t("Veuillez indiquer une adresse courriel valide.", "Please enter a valid email address.");
+    if (key === "notes-invalid") return t("Les notes ne peuvent pas contenir de liens ni de balises HTML.", "Notes cannot contain links or HTML markup.");
     if (key === "verification-missing") return t("Veuillez compléter la vérification de sécurité.", "Please complete the security verification.");
     if (key === "verification-wrong" || key === "turnstile_failed" || key === "turnstile_missing") return t("La vérification de sécurité a échoué. Veuillez la refaire et réessayer.", "The security verification failed. Please complete it again and retry.");
     if (key === "date") return t("Veuillez choisir une date.", "Please choose a date.");
@@ -94,6 +164,8 @@
     if (field === "time") return els.slots;
     if (field === "name") return document.getElementById("res-name");
     if (field === "phone") return document.getElementById("res-phone");
+    if (field === "email") return document.getElementById("res-email");
+    if (field === "notes") return document.getElementById("res-notes");
     return els.turnstileBox;
   }
 
@@ -102,6 +174,8 @@
     if (field === "time") return document.getElementById("res-time-error");
     if (field === "name") return document.getElementById("res-name-error");
     if (field === "phone") return document.getElementById("res-phone-error");
+    if (field === "email") return document.getElementById("res-email-error");
+    if (field === "notes") return document.getElementById("res-notes-error");
     return document.getElementById("turnstile-error");
   }
 
@@ -111,7 +185,7 @@
     var errorEl = fieldErrorEl(field);
     if (!control || !errorEl) return;
     control.classList.toggle("is-invalid", !!key);
-    if (control.matches("input")) control.setAttribute("aria-invalid", key ? "true" : "false");
+    if (control.matches("input, textarea")) control.setAttribute("aria-invalid", key ? "true" : "false");
     errorEl.hidden = !key;
     errorEl.textContent = key ? fieldMessage(key) : "";
   }
@@ -718,6 +792,10 @@
     formatPhoneField();
     clearFieldError("phone");
   });
+  var resEmailEl = document.getElementById("res-email");
+  if (resEmailEl) resEmailEl.addEventListener("input", function () { clearFieldError("email"); });
+  var resNotesEl = document.getElementById("res-notes");
+  if (resNotesEl) resNotesEl.addEventListener("input", function () { clearFieldError("notes"); });
   document.getElementById("res-phone").addEventListener("blur", function () {
     var formatted = formatPhoneDisplay(this.value);
     if (nationalDigits(this.value).length === 10) this.value = formatted;
@@ -750,7 +828,7 @@
           var data = result.data || {};
           track("reservation_error", funnelParams({ error_code: data.error || ("http_" + result.status) }));
           var serverField = data.field;
-          if (serverField === "name" || serverField === "phone" || serverField === "verification" || serverField === "date" || serverField === "time") {
+          if (serverField === "name" || serverField === "phone" || serverField === "email" || serverField === "notes" || serverField === "verification" || serverField === "date" || serverField === "time") {
             var key = serverField;
             if (serverField === "date" && (data.error === "blocked_date" || data.error === "date_blocked")) {
               key = "blocked_date";
@@ -759,6 +837,8 @@
               renderCalendar(); renderSlots();
             }
             if (serverField === "phone") key = data.error === "missing_phone" ? "phone-missing" : "phone-invalid";
+            if (serverField === "email") key = "email-invalid";
+            if (serverField === "notes") key = "notes-invalid";
             if (serverField === "verification") {
               key = data.error === "turnstile_missing" ? "verification-missing" : "turnstile_failed";
             }
@@ -796,11 +876,17 @@
     var errors = [];
     if (!state.date) errors.push({ field: "date", key: "date" });
     if (!state.time) errors.push({ field: "time", key: "time" });
-    var name = document.getElementById("res-name").value.trim();
-    var phone = document.getElementById("res-phone").value.trim();
-    if (name.length < 2) errors.push({ field: "name", key: "name" });
+    var nameRaw = document.getElementById("res-name").value;
+    var phoneRaw = document.getElementById("res-phone").value;
+    var emailRaw = document.getElementById("res-email").value;
+    var notesRaw = document.getElementById("res-notes").value;
+    var phone = phoneRaw.trim();
+    if (hasDisallowedMarkup(nameRaw) || hasUrlLikeText(nameRaw)) errors.push({ field: "name", key: "name-markup" });
+    else if (!isValidGuestName(nameRaw)) errors.push({ field: "name", key: "name" });
     if (!phone) errors.push({ field: "phone", key: "phone-missing" });
-    else if (nationalDigits(phone).length !== 10) errors.push({ field: "phone", key: "phone-invalid" });
+    else if (!isValidNanpPhone(phoneRaw)) errors.push({ field: "phone", key: "phone-invalid" });
+    if (!isValidEmail(emailRaw)) errors.push({ field: "email", key: "email-invalid" });
+    if (!isValidNotes(notesRaw)) errors.push({ field: "notes", key: "notes-invalid" });
     if (!turnstileToken) errors.push({ field: "verification", key: "verification-missing" });
     if (errors.length) {
       showFieldErrors(errors);
