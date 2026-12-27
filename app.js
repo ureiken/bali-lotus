@@ -50,10 +50,11 @@
   function renderMenu() {
     var tabs = document.getElementById("tabs");
     var grid = document.getElementById("menu-grid");
-    tabs.innerHTML = M.categories.map(function (c, i) {
-      return '<button class="tab" type="button" role="tab" id="tab-' + c.id + '" data-target="cat-' + c.id + '" aria-selected="' + (i === 0) + '">' + esc(lang === "fr" ? c.fr : c.en) + '</button>';
+    tabs.innerHTML = '<button class="tab" type="button" role="tab" id="tab-tabledhote" data-target="tabledhote" aria-selected="true">Table d\'hôte</button>' + M.categories.map(function (c) {
+      return '<button class="tab" type="button" role="tab" id="tab-' + c.id + '" data-target="cat-' + c.id + '" aria-selected="false">' + esc(lang === "fr" ? c.fr : c.en) + '</button>';
     }).join("");
-    grid.innerHTML = M.categories.map(function (c) {
+    var tdhLead = lang === "fr" ? "De la soupe au dessert, des soupers pensés pour se laisser servir." : "From soup to dessert, dinners designed so you can simply sit back and enjoy.";
+    grid.innerHTML = '<div class="menu-cat tdh-cat" id="tabledhote"><h3 class="cat-title">Table d\'hôte</h3><p class="tdh-lead">' + esc(tdhLead) + '</p><div class="tdh-grid" id="tdh-grid"></div></div>' + M.categories.map(function (c) {
       return '<div class="menu-cat" id="cat-' + c.id + '"><h3 class="cat-title">' + esc(lang === "fr" ? c.fr : c.en) + '</h3>' + c.items.map(dishHTML).join("") + '</div>';
     }).join("");
     document.getElementById("spice-legend").innerHTML = [1, 2, 3, 4].map(function (n) {
