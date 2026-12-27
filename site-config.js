@@ -73,10 +73,10 @@ window.BL_CONFIG = {
     included: ["Riz blanc à la vapeur", "Vermicelle de riz"],
     otherRice: "extra",
     extraPrices: {
-      "Riz thaïlandais": "3,95",
+      "Riz thaï": "3,95",
       "Riz vietnamien": "3,95",
       "Riz cambodgien": "5,95",
-      "Riz végétarien": "7,95"
+      "Riz aux légumes": "7,95"
     }
   },
 
@@ -107,6 +107,9 @@ window.BL_CONFIG = {
     "tdh-5": {
       soups: 2,
       rice: true,
+      // Souper du Bali est pour 2 personnes : un choix de riz par personne, chaque supplément compté séparément.
+      // Souper du Bali is for 2 people: one rice choice per person, each surcharge counted separately.
+      ricePicks: 2,
       included: [
         ["Rouleaux impériaux (4)", "Imperial rolls (4)"],
         ["Salade Phnom Penh", "Phnom Penh Salad"],

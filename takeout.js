@@ -21,7 +21,7 @@
       comboTitle: "Composez votre souper", comboLead: "Un plat de votre choix pour",
       comboFor: "Choix", change: "Modifier", missingChoice: "Choix du souper à faire",
       soupStep: "Soupe", soup1Step: "Soupe 1", soup2Step: "Soupe 2", mainStep: "Plat principal", riceStep: "Riz",
-      includedRoll: "Inclus : Rouleau impérial", included: "Inclus", riceExtra: "supplément",
+      includedRoll: "Inclus : Rouleau impérial", included: "Inclus", riceExtra: "supplément", rice1Step: "Riz 1", rice2Step: "Riz 2", needRice2: "Veuillez choisir un deuxième riz.",
       needSoup: "Veuillez choisir une soupe.", needSoup2: "Veuillez choisir une deuxième soupe.", needRice: "Veuillez choisir un riz.",
       needName: "Veuillez indiquer votre nom.", needPhone: "Veuillez indiquer un numéro de téléphone valide.",
       needEmail: "Veuillez indiquer un courriel valide.", needAnswer: "Veuillez répondre à la question de vérification.",
@@ -52,7 +52,7 @@
       comboTitle: "Build your dinner", comboLead: "A dish of your choice for",
       comboFor: "Choices", change: "Change", missingChoice: "Dinner choices needed",
       soupStep: "Soup", soup1Step: "Soup 1", soup2Step: "Soup 2", mainStep: "Main dish", riceStep: "Rice",
-      includedRoll: "Included: Imperial Roll", included: "Included", riceExtra: "extra",
+      includedRoll: "Included: Imperial Roll", included: "Included", riceExtra: "extra", rice1Step: "Rice 1", rice2Step: "Rice 2", needRice2: "Please choose a second rice.",
       needSoup: "Please choose a soup.", needSoup2: "Please choose a second soup.", needRice: "Please choose a rice.",
       needName: "Please enter your name.", needPhone: "Please enter a valid phone number.",
       needEmail: "Please enter a valid email.", needAnswer: "Please answer the verification question.",
@@ -177,13 +177,23 @@
     var keys = keysForCategories([comboRules().riceCategory]).filter(riceAllowed);
     return keys.filter(function (k) { return riceExtraCents(k) === 0; }).concat(keys.filter(function (k) { return riceExtraCents(k) > 0; }));
   }
-  function lineRiceExtra(l) {
-    if (!l || l.type !== "tdh" || !l.rice) return 0;
-    var extra = riceExtraCents(l.rice);
+  // Nombre de choix de riz par combo (Souper du Bali, pour 2 : ricePicks: 2).
+  function ricePickCount(key) {
+    var profile = comboProfile(key);
+    if (!profile || profile.kind === "gastronomique" || !profile.rice) return profile && profile.kind === "gastronomique" ? 1 : 0;
+    return Number(profile.ricePicks) >= 2 ? 2 : 1;
+  }
+  function oneRiceExtra(key) {
+    if (!key) return 0;
+    var extra = riceExtraCents(key);
     return extra > 0 ? extra : 0;
   }
-  function riceSummary(key) {
-    var label = t("riceStep") + " : " + riceFrenchName(key);
+  function lineRiceExtra(l) {
+    if (!l || l.type !== "tdh") return 0;
+    return oneRiceExtra(l.rice) + (ricePickCount(l.key) >= 2 ? oneRiceExtra(l.rice2) : 0);
+  }
+  function riceSummary(key, stepKey) {
+    var label = t(stepKey || "riceStep") + " : " + riceFrenchName(key);
     var extra = riceExtraCents(key);
     if (extra > 0) label += " (" + t("riceExtra") + " +" + money(extra) + ")";
     else if (extra === 0) label += " (" + t("included").toLowerCase() + ")";
@@ -221,7 +231,11 @@
     if (includedText(profile)) parts.push(t("included") + " : " + includedText(profile));
     var main = mandarinMain(line.choice);
     if (main) parts.push(t("mainStep") + " : " + main.name[lang() === "fr" ? 0 : 1]);
-    if (profile.rice && line.rice && dishes[line.rice]) parts.push(riceSummary(line.rice));
+    if (profile.rice && line.rice && dishes[line.rice]) {
+      var twoPicks = ricePickCount(line.key) >= 2;
+      parts.push(riceSummary(line.rice, twoPicks ? "rice1Step" : "riceStep"));
+      if (twoPicks && line.rice2 && dishes[line.rice2]) parts.push(riceSummary(line.rice2, "rice2Step"));
+    }
     return parts.join(" · ");
   }
   function comboComplete(line) {
@@ -230,6 +244,7 @@
     if (!profile) return true;
     if (profile.kind === "gastronomique") {
       if (!line.soup || !dishes[line.soup] || !line.choice || !dishes[line.choice]) return false;
+      if (line.rice2) return false;
       if (mainNeedsRice(line.choice)) return !!(line.rice && riceAllowed(line.rice));
       return !line.rice;
     }
@@ -237,6 +252,8 @@
     if ((profile.soups || 0) >= 2 && !(line.soup2 && dishes[line.soup2] && dishes[line.soup2].cat === comboRules().soupCategory)) return false;
     if ((profile.mains || []).length && !mandarinMain(line.choice)) return false;
     if (profile.rice && !(line.rice && riceAllowed(line.rice))) return false;
+    if (profile.rice && ricePickCount(line.key) >= 2 && !(line.rice2 && riceAllowed(line.rice2))) return false;
+    if (ricePickCount(line.key) < 2 && line.rice2) return false;
     return true;
   }
 
@@ -318,16 +335,16 @@
     var count = cart.reduce(function (s, l) { return s + l.qty; }, 0);
     return { sub: sub, gst: gst, qst: qst, total: sub + gst + qst, count: count };
   }
-  function findLine(type, key, choice, soup, rice, soup2) {
+  function findLine(type, key, choice, soup, rice, soup2, rice2) {
     for (var i = 0; i < cart.length; i++) {
       var line = cart[i];
-      if (line.type === type && line.key === key && (line.choice || "") === (choice || "") && (line.soup || "") === (soup || "") && (line.soup2 || "") === (soup2 || "") && (line.rice || "") === (rice || "")) return line;
+      if (line.type === type && line.key === key && (line.choice || "") === (choice || "") && (line.soup || "") === (soup || "") && (line.soup2 || "") === (soup2 || "") && (line.rice || "") === (rice || "") && (line.rice2 || "") === (rice2 || "")) return line;
     }
     return null;
   }
-  function addLine(type, key, choice, soup, rice, soup2) {
-    var l = findLine(type, key, choice, soup, rice, soup2);
-    if (l) l.qty++; else cart.push({ type: type, key: key, choice: choice || "", soup: soup || "", soup2: soup2 || "", rice: rice || "", qty: 1 });
+  function addLine(type, key, choice, soup, rice, soup2, rice2) {
+    var l = findLine(type, key, choice, soup, rice, soup2, rice2);
+    if (l) l.qty++; else cart.push({ type: type, key: key, choice: choice || "", soup: soup || "", soup2: soup2 || "", rice: rice || "", rice2: rice2 || "", qty: 1 });
     saveCart(); renderAll();
   }
   function changeQty(idx, d) {
@@ -620,16 +637,23 @@
     var rules = comboRules();
     return '<div class="combo-group"><h4>' + esc(t(stepKey)) + '</h4>' + keysForCategories([rules.soupCategory]).map(function (k) { return comboOptionHTML(inputName, k, current); }).join("") + "</div>";
   }
-  function riceOptionHTML(key, current) {
+  function riceOptionHTML(key, current, inputName) {
     var extra = riceExtraCents(key);
     var tag = extra > 0
       ? '<span class="combo-rice-tag">+' + money(extra) + '</span>'
       : '<span class="combo-rice-tag is-included">' + esc(t("included")) + '</span>';
-    return '<label class="combo-opt"><input type="radio" name="combo-rice" value="' + key + '"' + (key === current ? " checked" : "") + '><span class="combo-radio" aria-hidden="true"></span>' +
+    return '<label class="combo-opt"><input type="radio" name="' + (inputName || "combo-rice") + '" value="' + key + '"' + (key === current ? " checked" : "") + '><span class="combo-radio" aria-hidden="true"></span>' +
       '<span class="combo-name">' + esc(riceFrenchName(key)) + spiceHTML(dishes[key].spice) + '</span>' + tag + '</label>';
   }
-  function riceGroupHTML(current) {
-    return '<div class="combo-group" id="combo-rice"><h4>' + esc(t("riceStep")) + '</h4>' + offeredRiceKeys().map(function (k) { return riceOptionHTML(k, current); }).join("") + "</div>";
+  function riceGroupHTML(current, pick) {
+    var second = pick === 2;
+    var inputName = second ? "combo-rice2" : "combo-rice";
+    var title = pick ? t(second ? "rice2Step" : "rice1Step") : t("riceStep");
+    return '<div class="combo-group" id="' + (second ? "combo-rice2" : "combo-rice") + '"><h4>' + esc(title) + '</h4>' + offeredRiceKeys().map(function (k) { return riceOptionHTML(k, current, inputName); }).join("") + "</div>";
+  }
+  function riceGroupsHTML(key, line) {
+    if (ricePickCount(key) >= 2) return riceGroupHTML(line.rice || "", 1) + riceGroupHTML(line.rice2 || "", 2);
+    return riceGroupHTML(line.rice || "");
   }
   function resetComboDialogScroll() {
     var dlg = document.getElementById("combo-dialog");
@@ -681,7 +705,7 @@
           return comboNamedOptionHTML("combo-choice", main.key, main.name[lang() === "fr" ? 0 : 1], line.choice || "");
         }).join("") + "</div>";
       }
-      if (profile.rice) html += riceGroupHTML(line.rice || "");
+      if (profile.rice) html += riceGroupsHTML(key, line);
       document.getElementById("combo-list").innerHTML = html;
     }
     document.getElementById("combo-confirm").textContent = (idx !== null && idx !== undefined) ? (lang() === "fr" ? "Confirmer" : "Confirm") : t("add");
@@ -984,32 +1008,17 @@
     });
   }
 
-  function riceExtraNote() {
-    var bits = [];
-    cart.forEach(function (l) {
-      var extra = lineRiceExtra(l);
-      if (extra > 0) bits.push(l.qty + " × " + combos[l.key].name + " : " + riceFrenchName(l.rice) + " +" + money(extra, "fr"));
-    });
-    if (!bits.length) return "";
-    return "Supplément riz / Rice supplement : " + bits.join(" ; ");
-  }
-  function orderNotes() {
-    var note = info.note.trim();
-    var extra = riceExtraNote();
-    if (note && extra) return note + "\n" + extra;
-    return note || extra;
-  }
   function postTakeoutOrder() {
     var payload = {
       name: info.name.trim(),
       phone: info.phone.trim(),
       email: info.email.trim(),
-      notes: orderNotes(),
+      notes: info.note.trim(),
       pickupDate: info.pickupDate,
       pickupTime: info.pickupTime,
       lang: lang(),
       website: (document.getElementById("of-website") || {}).value || "",
-      items: cart.map(function (line) { return { type: line.type, key: line.key, soup: line.soup || "", soup2: line.soup2 || "", choice: line.choice || "", rice: line.rice || "", riceExtraCents: lineRiceExtra(line), qty: line.qty }; }),
+      items: cart.map(function (line) { return { type: line.type, key: line.key, soup: line.soup || "", soup2: line.soup2 || "", choice: line.choice || "", rice: line.rice || "", rice2: line.rice2 || "", riceExtraCents: lineRiceExtra(line), qty: line.qty }; }),
       challengeNonce: challenge.nonce,
       challengeIssuedAt: challenge.issuedAt,
       challengeA: challenge.a,
@@ -1083,7 +1092,8 @@
       if ((msg === t("needSoup") && document.querySelector('#combo-list input[name="combo-soup"]:checked')) ||
           (msg === t("needSoup2") && document.querySelector('#combo-list input[name="combo-soup2"]:checked')) ||
           (msg === t("needChoice") && document.querySelector('#combo-list input[name="combo-choice"]:checked')) ||
-          (msg === t("needRice") && document.querySelector('#combo-list input[name="combo-rice"]:checked'))) {
+          (msg === t("needRice") && document.querySelector('#combo-list input[name="combo-rice"]:checked')) ||
+          (msg === t("needRice2") && document.querySelector('#combo-list input[name="combo-rice2"]:checked'))) {
         er.hidden = true;
         er.textContent = "";
       }
@@ -1106,12 +1116,14 @@
     var soup2Sel = document.querySelector('#combo-list input[name="combo-soup2"]:checked');
     var sel = document.querySelector('#combo-list input[name="combo-choice"]:checked');
     var riceSel = document.querySelector('#combo-list input[name="combo-rice"]:checked');
+    var rice2Sel = document.querySelector('#combo-list input[name="combo-rice2"]:checked');
     var er = document.getElementById("combo-error");
     var profile = comboProfile(comboTarget.key) || {};
     var soup = "";
     var soup2 = "";
     var choice = "";
     var rice = "";
+    var rice2 = "";
     if (profile.kind === "gastronomique") {
       if (!soupSel) { er.hidden = false; er.textContent = t("needSoup"); return; }
       if (!sel) { er.hidden = false; er.textContent = t("needChoice"); return; }
@@ -1137,16 +1149,20 @@
       if (profile.rice) {
         if (!riceSel) { er.hidden = false; er.textContent = t("needRice"); return; }
         rice = riceSel.value;
+        if (ricePickCount(comboTarget.key) >= 2) {
+          if (!rice2Sel) { er.hidden = false; er.textContent = t("needRice2"); return; }
+          rice2 = rice2Sel.value;
+        }
       }
     }
     if (comboTarget.idx !== null && cart[comboTarget.idx]) {
       var line = cart[comboTarget.idx];
-      var same = findLine("tdh", line.key, choice, soup, rice, soup2);
+      var same = findLine("tdh", line.key, choice, soup, rice, soup2, rice2);
       if (same && same !== line) { same.qty += line.qty; cart.splice(comboTarget.idx, 1); }
-      else { line.choice = choice; line.soup = soup; line.soup2 = soup2; line.rice = rice; }
+      else { line.choice = choice; line.soup = soup; line.soup2 = soup2; line.rice = rice; line.rice2 = rice2; }
       saveCart(); renderAll();
     } else {
-      addLine("tdh", comboTarget.key, choice, soup, rice, soup2);
+      addLine("tdh", comboTarget.key, choice, soup, rice, soup2, rice2);
     }
     clearOrderErrorIfValid("choice");
     closeCombo();

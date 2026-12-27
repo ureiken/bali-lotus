@@ -21,8 +21,8 @@ window.BL_MENU = {
     { id: "riz", fr: "Riz", en: "Rice", items: [
       { n: ["Riz cambodgien", "Cambodian Rice"], d: ["Riz frit à l'orientale avec œufs et jambon", "Oriental-style fried rice with eggs and ham"], p: "10,95" },
       { n: ["Riz vietnamien", "Vietnamese Rice"], d: ["Riz vapeur avec lamelles de poulet et sauce impériale", "Steamed rice with sliced chicken and imperial sauce"], p: "5,95" },
-      { n: ["Riz thaïlandais", "Thai Rice"], s: 2, d: ["Riz vapeur avec sauce au curry", "Steamed rice with curry sauce"], p: "5,95" },
-      { n: ["Riz végétarien", "Vegetarian Rice"], d: ["Riz frit aux légumes", "Fried rice with vegetables"], p: "14,95" },
+      { n: ["Riz thaï", "Thai Rice"], s: 2, d: ["Riz vapeur avec sauce au curry", "Steamed rice with curry sauce"], p: "5,95" },
+      { n: ["Riz aux légumes", "Vegetable Rice"], d: ["Riz frit aux légumes", "Fried rice with vegetables"], p: "14,95" },
       { n: ["Riz blanc à la vapeur", "Steamed White Rice"], p: "4,25" },
       { n: ["Vermicelle de riz", "Rice Vermicelli"], p: "4,25" }
     ]},
