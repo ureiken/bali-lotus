@@ -1326,7 +1326,7 @@
     var table = document.createElement("table");
     table.className = "res-table";
     var colgroup = document.createElement("colgroup");
-    ["12%","20%","38%","12%","18%"].forEach(function (w) {
+    ["12%","16%","46%","10%","16%"].forEach(function (w) {
       var col = document.createElement("col");
       col.style.width = w;
       colgroup.appendChild(col);

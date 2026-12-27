@@ -72,7 +72,7 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 .source-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;vertical-align:-3px}
 .source-icon.is-online{color:#7fc7d9;background:rgba(127,199,217,.16)}
 .source-icon.is-manual{color:#c9a7eb;background:rgba(109,75,179,.35)}
-.res-name .source-icon{width:22px;height:22px;border-radius:999px;margin-right:6px}
+.res-name .source-icon{width:22px;height:22px;border-radius:999px;margin-right:4px}
 .admin-live{display:flex;align-items:center;gap:8px;margin:-8px 0 16px;color:var(--muted);font-size:13px}
 .admin-live-dot{width:8px;height:8px;border-radius:50%;background:#9cc36b;box-shadow:0 0 0 4px rgba(156,198,107,.16)}
 .admin-close-row{display:flex;justify-content:center;margin-top:40px}
@@ -141,7 +141,7 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 .status-dot.is-confirmed{background:#9cc36b}
 .status-dot.is-pending{background:#d8b98a}
 .status-dot.is-declined{background:#e06b6b}
-.res-name{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.res-table td.res-name{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:2px;padding-right:2px}
 .res-party{text-align:center;white-space:nowrap}
 .res-tables{font-weight:700;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
 .res-tables.is-unassigned{color:var(--pink-soft);background:rgba(239,90,166,.14);text-align:center;border-radius:8px}
