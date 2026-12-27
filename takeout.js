@@ -36,7 +36,8 @@
       closedToday: "La commande en ligne est fermée aujourd'hui. Pour commander pour emporter, veuillez appeler le 418 656-6667.",
       newOrder: "Nouvelle commande", challengeWait: "Chargement de la vérification…",
       taxesNote: "Prix du menu, avant taxes.", combo: "Table d'hôte",
-      optLegend: "Choix"
+      optLegend: "Choix",
+      testBanner: "Mode test (coupure 17 h contournée)"
     },
     en: {
       add: "Add", added: "Added", remove: "Remove", qty: "Quantity",
@@ -66,7 +67,8 @@
       closedToday: "Online ordering is closed today. To place a takeout order, please call 418 656-6667.",
       newOrder: "New order", challengeWait: "Loading the check…",
       taxesNote: "Menu prices, before taxes.", combo: "Table d'hôte",
-      optLegend: "Options"
+      optLegend: "Options",
+      testBanner: "Test mode (5:00 PM cutoff bypassed)"
     }
   };
 
@@ -225,7 +227,17 @@
       closed.hidden = orderingOpen;
       closed.textContent = orderingOpen ? "" : closedNotice();
     }
-    if (banner) banner.hidden = !testOpen;
+    if (banner) {
+      banner.hidden = !testOpen;
+      var frSpan = banner.querySelector('[data-l="fr"]');
+      var enSpan = banner.querySelector('[data-l="en"]');
+      if (frSpan && enSpan) {
+        frSpan.textContent = T.fr.testBanner;
+        enSpan.textContent = T.en.testBanner;
+      } else {
+        banner.textContent = t("testBanner");
+      }
+    }
   }
   function loadOrderingState() {
     var url = "/api/takeout/menu" + (wantsTestOpen() ? "?test_open=1" : "");
@@ -405,7 +417,7 @@
     document.getElementById("cart-lines").hidden = showingConfirm;
     document.getElementById("cart-totals").hidden = showingConfirm;
     document.getElementById("order-form").hidden = !has || showingConfirm;
-    if (has && !challenge && !challengeLoading) loadChallenge();
+    if (TAKEOUT_ON && has && !challenge && !challengeLoading) loadChallenge();
     // mobile bar + header button
     var bar = document.getElementById("cart-bar");
     bar.hidden = !(inTakeout() && has && !cartOpen);
@@ -567,13 +579,30 @@
     var rules = comboRules();
     return '<div class="combo-group" id="combo-rice"><h4>' + esc(t("riceStep")) + '</h4>' + keysForCategories([rules.riceCategory]).map(function (k) { return comboOptionHTML("combo-rice", k, current); }).join("") + "</div>";
   }
-  function syncComboRice() {
+  function resetComboDialogScroll() {
+    var dlg = document.getElementById("combo-dialog");
+    if (!dlg) return;
+    if (dlg.scrollTop) dlg.scrollTop = 0;
+    if (dlg.scrollLeft) dlg.scrollLeft = 0;
+  }
+  function scrollComboListTo(el) {
+    var list = document.getElementById("combo-list");
+    if (!list || !el || el.hidden) return;
+    var listRect = list.getBoundingClientRect();
+    var rect = el.getBoundingClientRect();
+    if (rect.top < listRect.top + 4) list.scrollTop -= (listRect.top + 4 - rect.top);
+    else if (rect.bottom > listRect.bottom - 4) list.scrollTop += (rect.bottom - listRect.bottom + 8);
+    resetComboDialogScroll();
+  }
+  function syncComboRice(reveal) {
     var main = document.querySelector('#combo-list input[name="combo-choice"]:checked');
     var riceGroup = document.getElementById("combo-rice");
     if (!riceGroup) return;
     var show = !!(main && mainNeedsRice(main.value));
     riceGroup.hidden = !show;
     if (!show) riceGroup.querySelectorAll("input").forEach(function (input) { input.checked = false; });
+    resetComboDialogScroll();
+    if (reveal && show) scrollComboListTo(riceGroup);
   }
   function openCombo(key, idx) {
     comboTarget = { key: key, idx: (idx === undefined ? null : idx) };
@@ -589,7 +618,7 @@
         '<p class="combo-included">' + esc(t("includedRoll")) + '</p>' +
         '<div class="combo-group"><h4>' + esc(t("mainStep")) + '</h4>' + keysForCategories(rules.mainCategories).map(function (k) { return comboOptionHTML("combo-choice", k, line.choice || ""); }).join("") + '</div>' +
         riceGroupHTML(line.rice || "");
-      syncComboRice();
+      syncComboRice(false);
     } else {
       var html = "";
       if ((profile.soups || 0) >= 1) html += soupGroupHTML(profile.soups > 1 ? "soup1Step" : "soupStep", "combo-soup", line.soup || "");
@@ -606,8 +635,12 @@
     document.getElementById("combo-confirm").textContent = (idx !== null && idx !== undefined) ? (lang() === "fr" ? "Confirmer" : "Confirm") : t("add");
     syncComboChrome();
     document.getElementById("combo-error").hidden = true;
-    if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
+    resetComboDialogScroll();
     var list = document.getElementById("combo-list");
+    if (list) list.scrollTop = 0;
+    document.body.classList.add("combo-open");
+    if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
+    resetComboDialogScroll();
     if (list) list.scrollTop = 0;
   }
   function syncComboChrome() {
@@ -619,6 +652,8 @@
   function closeCombo() {
     var dlg = document.getElementById("combo-dialog");
     if (typeof dlg.close === "function") dlg.close(); else dlg.removeAttribute("open");
+    resetComboDialogScroll();
+    document.body.classList.remove("combo-open");
   }
 
   // ---------- form ----------
@@ -691,6 +726,14 @@
       }
     }
   }
+  function pickupTimeLabel(hhmm) {
+    var match = /^(\d{2}):(\d{2})$/.exec(String(hhmm || "").trim());
+    if (!match) return String(hhmm || "");
+    var h = Number(match[1]);
+    var m = match[2];
+    if (lang() === "en") return (h % 12 || 12) + ":" + m + " " + (h >= 12 ? "PM" : "AM");
+    return h + " h " + m;
+  }
   function pickupDateLabel(dateStr) {
     var parts = dateStr.split("-").map(Number);
     return new Intl.DateTimeFormat(lang() === "fr" ? "fr-CA" : "en-CA", { timeZone: "America/Toronto", weekday: "long", day: "numeric", month: "long" }).format(new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], 17)));
@@ -719,7 +762,7 @@
     timeEl.disabled = slots.length === 0;
     timeEl.innerHTML = slots.length
       ? slots.map(function (slot) {
-          return '<option value="' + slot + '"' + (slot === info.pickupTime ? " selected" : "") + ">" + slot + "</option>";
+          return '<option value="' + slot + '"' + (slot === info.pickupTime ? " selected" : "") + ">" + esc(pickupTimeLabel(slot)) + "</option>";
         }).join("")
       : '<option value="">—</option>';
     syncPickupNotice();
@@ -809,7 +852,7 @@
       '<div><dt>' + esc(t("gst")) + '</dt><dd>' + money(order.gstCents) + '</dd></div>' +
       '<div><dt>' + esc(t("qst")) + '</dt><dd>' + money(order.qstCents) + '</dd></div>' +
       '<div class="grand"><dt>' + esc(t("total")) + '</dt><dd>' + money(order.totalCents) + '</dd></div></dl>' +
-      (order.pickupDate && order.pickupTime ? '<p class="confirm-pickup">' + esc(t("pickupRequested")) + " : " + esc(order.pickupDate + " · " + order.pickupTime) + "</p>" : "");
+      (order.pickupDate && order.pickupTime ? '<p class="confirm-pickup">' + esc(t("pickupRequested")) + " : " + esc(pickupDateLabel(order.pickupDate) + " · " + pickupTimeLabel(order.pickupTime)) + "</p>" : "");
     document.getElementById("confirm-call").textContent = t("confirmCall");
     box.hidden = false;
     document.getElementById("order-form").hidden = true;
@@ -943,7 +986,19 @@
   document.getElementById("combo-cancel").addEventListener("click", closeCombo);
   document.getElementById("combo-close").addEventListener("click", closeCombo);
   document.getElementById("combo-list").addEventListener("change", function (e) {
-    if (e.target && e.target.name === "combo-choice") syncComboRice();
+    if (e.target && e.target.name === "combo-choice") syncComboRice(true);
+    resetComboDialogScroll();
+    requestAnimationFrame(resetComboDialogScroll);
+    setTimeout(resetComboDialogScroll, 0);
+  });
+  document.getElementById("combo-dialog").addEventListener("scroll", resetComboDialogScroll);
+  document.getElementById("combo-dialog").addEventListener("close", function () {
+    resetComboDialogScroll();
+    document.body.classList.remove("combo-open");
+  });
+  document.getElementById("combo-list").addEventListener("focusin", function () {
+    resetComboDialogScroll();
+    requestAnimationFrame(resetComboDialogScroll);
   });
   document.getElementById("combo-confirm").addEventListener("click", function () {
     var soupSel = document.querySelector('#combo-list input[name="combo-soup"]:checked');

@@ -284,3 +284,9 @@ button.btn-ghost{background:transparent;color:var(--ink)}
 .order-actions input,.order-actions select{min-height:44px;border-radius:10px;border:1px solid var(--line-strong);background:var(--bg-3);color:var(--ink);padding:8px 10px;font:inherit}
 .order-emails{margin-top:12px}
 .order-emails pre{white-space:pre-wrap;background:var(--bg-3);border-radius:10px;padding:10px;color:var(--ink);font:inherit;font-size:13px}
+
+
+/* QA: larger arrived-check touch target on narrow phones (320px+), without widening the table past the viewport. */
+@media (max-width:380px){
+  .arrived-check{width:32px;height:32px;min-width:32px;font-size:16px}
+}

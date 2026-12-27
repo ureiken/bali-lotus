@@ -2106,7 +2106,7 @@
   // Pending across ALL dates, independent of the date filter,
   // so a future-dated request is never hidden by "Aujourd'hui".
   function countPendingAll(rows) {
-    return (rows || []).filter(function (row) { return row.status === "pending"; }).length;
+    return (rows || []).filter(function (row) { return row.status === "pending" && !row.deleted_at && !row.deletedAt; }).length;
   }
 
   function renderPendingBanner() {
@@ -2160,6 +2160,7 @@
         if (!data) return;
         pendingAllCount = countPendingAll(data.reservations || []);
         renderPendingBanner();
+        if (typeof syncTakeoutBadges === "function") syncTakeoutBadges();
       })
       .catch(function () {})
       .then(function () { pendingFetchInFlight = false; });
@@ -2179,6 +2180,8 @@
   function load(options) {
     options = options || {};
     if (panel.hidden) return;
+    var date = document.getElementById("filter-date").value;
+    if (date && !isCompleteDateFilter(date)) return;
     if (loadInFlight) {
       queuedLoad = options;
       return;
@@ -2186,7 +2189,6 @@
     loadInFlight = true;
     var epoch = dataEpoch;
     var params = new URLSearchParams();
-    var date = document.getElementById("filter-date").value;
     if (date) params.set("date", date);
     fetch("/api/reservations?" + params.toString(), { credentials: "same-origin" })
       .then(function (res) {
@@ -2301,6 +2303,7 @@
         }
         showBanner("");
         load({ forceRender: true });
+        refreshHistoryIfOpen();
       })
       .catch(function (err) {
         deleteInFlightId = "";
@@ -2351,6 +2354,9 @@
   });
 
   document.getElementById("filter-date").addEventListener("change", function () {
+    var value = this.value;
+    // Ignore partial/invalid dates while typing (e.g. year 0002) so they never hit the API.
+    if (value && !isCompleteDateFilter(value)) return;
     syncDateButtons();
     knownIds = null;
     load({ forceRender: true });
@@ -3022,6 +3028,22 @@
   var historyAuditRow = null;
   var historyAuditEntries = null;
   var deletedTakeoutOrders = null;
+  function isCompleteDateFilter(value) {
+    if (!value) return true;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    var year = Number(value.slice(0, 4));
+    if (year < 2020 || year > 2100) return false;
+    var bits = value.split("-").map(Number);
+    var dt = new Date(Date.UTC(bits[0], bits[1] - 1, bits[2]));
+    return dt.getUTCFullYear() === bits[0] && dt.getUTCMonth() === bits[1] - 1 && dt.getUTCDate() === bits[2];
+  }
+  function historyPanelOpen() {
+    var panelEl = document.getElementById("history-panel");
+    return !!(panelEl && !panelEl.hidden);
+  }
+  function refreshHistoryIfOpen() {
+    if (historyPanelOpen() && typeof loadHistory === "function") loadHistory();
+  }
   function historyEl(id) { return document.getElementById(id); }
   function syncHistory() {
     if (!historyRows && !historyAuditRow) return;
@@ -3075,10 +3097,32 @@
     var hay = [order.orderCode, order.customerName, order.phone, order.email].join(" ").toLowerCase();
     return hay.indexOf(query.toLowerCase()) !== -1;
   }
+  function takeoutHistoryDate(order) {
+    var raw = order.pickupDate || order.pickup_date || order.createdAt || order.created_at || "";
+    raw = String(raw);
+    if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+    var ms = Date.parse(raw);
+    if (!isNaN(ms)) {
+      return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+    }
+    return "";
+  }
+  function takeoutHistoryInRange(order, from, to) {
+    if (!from && !to) return true;
+    var day = takeoutHistoryDate(order);
+    if (!day) return true;
+    if (from && day < from) return false;
+    if (to && day > to) return false;
+    return true;
+  }
   function loadDeletedTakeoutHistory() {
     var box = historyEl("history-takeout");
     if (!box) return;
     if (!TAKEOUT_ADMIN_ON) { box.innerHTML = ""; return; }
+    var fromEl = historyEl("history-from"), toEl = historyEl("history-to");
+    var from = fromEl && isCompleteDateFilter(fromEl.value) ? fromEl.value : "";
+    var to = toEl && isCompleteDateFilter(toEl.value) ? toEl.value : "";
+    // Date range is applied client-side below so it works whether or not the API supports from/to.
     fetch("/api/takeout/orders?deleted=1", { credentials: "same-origin" })
       .then(function (res) {
         if (res.status === 401) { showLogin(); return null; }
@@ -3088,7 +3132,9 @@
         if (!data) return;
         var q = historyEl("history-q");
         var query = q && q.value.trim() ? q.value.trim() : "";
-        deletedTakeoutOrders = (data.orders || []).filter(function (order) { return takeoutHistoryMatches(order, query); });
+        deletedTakeoutOrders = (data.orders || []).filter(function (order) {
+          return takeoutHistoryMatches(order, query) && takeoutHistoryInRange(order, from, to);
+        });
         renderDeletedTakeoutHistory(deletedTakeoutOrders);
       })
       .catch(function () { box.innerHTML = ""; });
@@ -3594,8 +3640,8 @@
     if (emptyEl) emptyEl.hidden = true;
     listEl.innerHTML = takeoutOrders.map(function (order) {
       var items = (order.items || []).map(function (item) {
-        var choice = item.comboChoiceNameFr ? " — " + item.comboChoiceNameFr : "";
-        return "<li>" + item.qty + " × " + item.nameFr + choice + " · " + moneyCents(item.lineTotalCents) + "</li>";
+        var choice = item.comboChoiceNameFr ? " — " + escapeHtml(item.comboChoiceNameFr) : "";
+        return "<li>" + escapeHtml(item.qty) + " × " + escapeHtml(item.nameFr) + choice + " · " + moneyCents(item.lineTotalCents) + "</li>";
       }).join("");
       var pickup = order.pickupDate || order.pickupTime
         ? "<p class=\"order-meta\">" + t("Ramassage", "Pickup") + " : " + escapeHtml(formatPickupWhen(order.pickupDate, order.pickupTime)) + "</p>"
@@ -3604,19 +3650,19 @@
       if (order.status === "pending") {
         actions += pickupTimeSelectHtml(order);
         var actionBusy = !!takeoutActionInFlight[order.id] || takeoutDeleteInFlightId === order.id;
-        actions += "<button type=\"button\" class=\"btn btn-primary\" data-confirm=\"" + order.id + "\"" + (actionBusy ? " disabled" : "") + ">" + t("Confirmer", "Confirm") + "</button>";
-        actions += "<button type=\"button\" class=\"btn btn-ghost\" data-cancel=\"" + order.id + "\"" + (actionBusy ? " disabled" : "") + ">" + t("Refuser", "Decline") + "</button>";
+        actions += "<button type=\"button\" class=\"btn btn-primary\" data-confirm=\"" + escapeHtml(order.id) + "\"" + (actionBusy ? " disabled" : "") + ">" + t("Confirmer", "Confirm") + "</button>";
+        actions += "<button type=\"button\" class=\"btn btn-ghost\" data-cancel=\"" + escapeHtml(order.id) + "\"" + (actionBusy ? " disabled" : "") + ">" + t("Refuser", "Decline") + "</button>";
       }
       if (order.status === "pending" || order.status === "confirmed") {
         var readyBusy = !!takeoutActionInFlight[order.id];
-        actions += "<button type=\"button\" class=\"btn btn-primary\" data-ready=\"" + order.id + "\"" + (readyBusy ? " disabled" : "") + ">" + t("Prête (SMS)", "Ready (SMS)") + "</button>";
+        actions += "<button type=\"button\" class=\"btn btn-primary\" data-ready=\"" + escapeHtml(order.id) + "\"" + (readyBusy ? " disabled" : "") + ">" + t("Prête (SMS)", "Ready (SMS)") + "</button>";
       }
       if (order.status === "ready") {
-        actions += "<a class=\"btn btn-ghost\" data-sms-ready=\"" + order.id + "\" href=\"" + escapeHtml(takeoutSmsHref(order)) + "\">" + t("SMS prête", "Ready SMS") + "</a>";
+        actions += "<a class=\"btn btn-ghost\" data-sms-ready=\"" + escapeHtml(order.id) + "\" href=\"" + escapeHtml(takeoutSmsHref(order)) + "\">" + t("SMS prête", "Ready SMS") + "</a>";
       }
       var takeoutConfirming = pendingTakeoutDeleteId === order.id;
       var takeoutBusy = takeoutDeleteInFlightId === order.id;
-      actions += "<button type=\"button\" class=\"btn btn-ghost danger" + (takeoutConfirming ? " is-confirming" : "") + "\" data-delete-order=\"" + order.id + "\" aria-pressed=\"" + (takeoutConfirming ? "true" : "false") + "\"" + (takeoutBusy ? " disabled" : "") + ">" + (takeoutBusy ? t("Suppression…", "Deleting…") : (takeoutConfirming ? t("Confirmer ?", "Confirm?") : t("Supprimer", "Delete"))) + "</button>";
+      actions += "<button type=\"button\" class=\"btn btn-ghost danger" + (takeoutConfirming ? " is-confirming" : "") + "\" data-delete-order=\"" + escapeHtml(order.id) + "\" aria-pressed=\"" + (takeoutConfirming ? "true" : "false") + "\"" + (takeoutBusy ? " disabled" : "") + ">" + (takeoutBusy ? t("Suppression…", "Deleting…") : (takeoutConfirming ? t("Confirmer ?", "Confirm?") : t("Supprimer", "Delete"))) + "</button>";
       var previews = order.emailPreviews || {};
       var emails = "<details class=\"order-emails\"" + (openEmailPreviews[previewKey(order)] ? " open" : "") + "><summary>" + t("Courriels (aperçu)", "Emails (preview)") + "</summary>";
       if (previews.customerPending) emails += "<h4>" + t("Client — en attente", "Customer — pending") + "</h4><pre>" + escapeHtml(emailPreviewText(previews.customerPending, order)) + "</pre>";
@@ -3626,8 +3672,8 @@
       if (previews.customerReady) emails += "<h4>" + t("Client — prête", "Customer — ready") + "</h4><pre>" + escapeHtml(emailPreviewText(previews.customerReady, order)) + "</pre>";
       if (previews.ready) emails += "<h4>" + t("Client — prête", "Customer — ready") + "</h4><pre>" + escapeHtml(emailPreviewText(previews.ready, order)) + "</pre>";
       emails += "</details>";
-      return "<article class=\"order-card\" data-order=\"" + order.id + "\">" +
-        "<div class=\"order-card-head\"><p class=\"order-code\">" + order.orderCode + "</p><span class=\"order-status is-" + order.status + "\">" + orderStatusLabel(order.status) + "</span></div>" +
+      return "<article class=\"order-card\" data-order=\"" + escapeHtml(order.id) + "\">" +
+        "<div class=\"order-card-head\"><p class=\"order-code\">" + escapeHtml(order.orderCode) + "</p><span class=\"order-status is-" + escapeHtml(safeOrderStatus(order.status)) + "\">" + orderStatusLabel(order.status) + "</span></div>" +
         "<p class=\"order-meta\">" + escapeHtml(formatOrderStamp(order.createdAt || order.created_at || "")) + "</p>" +
         "<p class=\"order-meta\">" + escapeHtml(order.customerName) + " · <a href=\"tel:" + escapeHtml(order.phone) + "\">" + escapeHtml(order.phone) + "</a> · " + escapeHtml(order.email) + "</p>" +
         "<ul class=\"order-items\">" + items + "</ul>" +
@@ -3638,6 +3684,9 @@
         emails +
         "</article>";
     }).join("");
+  }
+  function safeOrderStatus(status) {
+    return status === "confirmed" || status === "ready" || status === "cancelled" || status === "pending" ? status : "pending";
   }
   function escapeHtml(value) {
     return String(value || "").replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; });
@@ -3681,6 +3730,7 @@
         if (!res.ok) throw new Error("delete");
         showBanner("");
         loadTakeoutOrders();
+        refreshHistoryIfOpen();
       })
       .catch(function () {
         takeoutDeleteInFlightId = "";
@@ -3742,7 +3792,10 @@
       if (takeoutActionInFlight[confirmId]) return;
       takeoutActionInFlight[confirmId] = true;
       confirmBtn.disabled = true;
-      var timeInput = ordersList.querySelector('[data-pickup="' + confirmId + '"]');
+      var timeInput = null;
+      ordersList.querySelectorAll("[data-pickup]").forEach(function (el) {
+        if (!timeInput && el.getAttribute("data-pickup") === confirmId) timeInput = el;
+      });
       var currentOrder = takeoutOrders.find(function (order) { return order.id === confirmId; });
       patchTakeout(confirmId, { status: "confirmed", pickupTime: timeInput ? timeInput.value : "", pickupDate: currentOrder && currentOrder.pickupDate ? currentOrder.pickupDate : "" }).then(function (result) {
         if (!result.ok) throw new Error("confirm");

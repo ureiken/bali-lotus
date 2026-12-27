@@ -128,26 +128,27 @@ body.takeout-mode main > section:not(.takeout),body.takeout-mode .site-footer{di
 /* combo dialog
    Keep the native dialog as display:block when open. display:flex on <dialog>
    can leave only the dark backdrop visible, with the options unpainted. */
-.combo-dialog{position:fixed;inset:0;width:min(94vw,620px);max-width:min(94vw,620px);height:fit-content;max-height:min(88vh,820px);margin:auto;padding:0;border:1px solid var(--line-strong);border-radius:18px;background:var(--bg-2);color:var(--ink);overflow:hidden}
+.combo-dialog{position:fixed;inset:0;width:min(94vw,620px);max-width:min(94vw,620px);height:fit-content;max-height:min(88dvh,820px);margin:auto;padding:0;border:1px solid var(--line-strong);border-radius:18px;background:var(--bg-2);color:var(--ink);overflow:clip}
 .combo-dialog:not([open]){display:none}
 .combo-dialog[open]{display:block}
 .combo-dialog::backdrop{background:rgba(0,0,0,.72)}
-.combo-panel{display:flex;flex-direction:column;max-height:min(88vh,820px);min-height:0;background:var(--bg-2);color:var(--ink)}
+.combo-panel{display:flex;flex-direction:column;max-height:min(88dvh,820px);min-height:0;background:var(--bg-2);color:var(--ink)}
+body.combo-open{overflow:hidden}
 .combo-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 20px 12px;border-bottom:1px solid var(--line)}
 .combo-head .kicker{margin:0;color:var(--gold-soft)}
 .combo-head h3{margin:2px 0 0;font-family:var(--serif);font-size:26px;font-weight:500;color:var(--gold-soft)}
 .combo-close{width:38px;height:38px;border-radius:50%;border:1px solid var(--line-strong);background:transparent;color:var(--ink);font-size:24px;line-height:1;cursor:pointer;flex:0 0 auto}
-.combo-list{overflow:auto;padding:6px 20px 12px;flex:1 1 auto;min-height:180px;max-height:min(62vh,560px);color:var(--ink)}
+.combo-list{overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px 20px 12px;flex:1 1 auto;min-height:0;max-height:min(62dvh,560px);color:var(--ink)}
 .combo-group h4{margin:14px 0 6px;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);font-weight:500}
 .combo-group[hidden]{display:none}
 .combo-included{margin:14px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;color:var(--gold-soft)}
 .combo-included strong{display:block;margin-bottom:6px;font-weight:500}
 .combo-included ul{margin:0;padding-left:18px}
 .combo-included li{margin:2px 0}
-.combo-opt{display:flex;align-items:center;gap:12px;padding:10px 10px;border-radius:10px;cursor:pointer;color:var(--ink)}
+.combo-opt{position:relative;display:flex;align-items:center;gap:12px;padding:10px 10px;border-radius:10px;cursor:pointer;color:var(--ink)}
 .combo-name{color:var(--ink)}
 .combo-opt:hover{background:rgba(255,255,255,.04)}
-.combo-opt input{position:absolute;opacity:0;pointer-events:none}
+.combo-opt input{position:absolute;left:12px;top:50%;width:1px;height:1px;margin:-0.5px 0 0;opacity:0;pointer-events:none}
 .combo-radio{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line-strong);flex:0 0 auto;position:relative}
 .combo-opt input:checked + .combo-radio{border-color:var(--pink)}
 .combo-opt input:checked + .combo-radio::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--pink)}
@@ -237,3 +238,29 @@ html:not(.takeout-on) #takeout,html:not(.takeout-on) #cart-bar,html:not(.takeout
 .takeout-closed{margin:16px auto 0;max-width:640px;border:1px solid var(--pink);border-radius:16px;padding:14px 18px;color:var(--ink);background:rgba(239,90,166,.12)}
 .takeout-closed[hidden],.takeout-test-banner[hidden]{display:none}
 .takeout-test-banner{margin:12px auto 0;color:var(--muted);font-size:13px;letter-spacing:.02em}
+
+
+/* Desktop header: keep nav labels on one line and keep the cart button clear of the FR/EN switch. */
+@media (min-width:900px){
+  .site-header .nav a{white-space:nowrap;flex:0 0 auto}
+  .site-header .header-right{flex:0 0 auto;gap:12px}
+  .site-header .cart-btn{margin-left:4px;flex:0 0 auto}
+  .site-header .lang{flex:0 0 auto}
+}
+@media (min-width:900px) and (max-width:1279px){
+  body.takeout-mode .site-header .nav a{padding-left:8px;padding-right:8px;letter-spacing:.08em}
+  body.takeout-mode .site-header .wrap{gap:10px}
+}
+@media (min-width:1280px){
+  body.takeout-mode .site-header .wrap{width:min(100% - 40px, 1320px)}
+  body.takeout-mode .site-header .nav a{padding-left:12px;padding-right:12px}
+}
+
+/* Takeout adds a cart button, so the desktop nav needs more room. Below 1080px use the compact (hamburger) header so the cart never runs off the edge or covers FR/EN. */
+@media (min-width:900px) and (max-width:1079px){
+  body.takeout-mode .menu-btn{display:inline-flex}
+  body.takeout-mode .nav{position:fixed;top:var(--header-h);left:0;right:0;flex-direction:column;align-items:stretch;gap:2px;padding:12px 20px 22px;background:rgba(12,10,9,.98);border-bottom:1px solid var(--line);transform:translateY(-12px);opacity:0;visibility:hidden;transition:opacity .22s,transform .22s,visibility .22s;order:0;margin-left:0}
+  body.takeout-mode .nav.open{transform:none;opacity:1;visibility:visible}
+  body.takeout-mode .nav a{font-size:16px;padding:15px 12px;min-height:52px;display:flex;align-items:center;border-bottom:1px solid rgba(216,185,138,.10);white-space:normal;letter-spacing:.14em}
+  body.takeout-mode .header-right{display:flex;align-items:center;gap:10px;order:0}
+}

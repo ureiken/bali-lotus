@@ -15,9 +15,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Réservations">
-<link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/admin.css?v=20261226-qa-fixes">
-<script src="/site-config.js?v=20261226-qa-fixes"></script>
+<link rel="stylesheet" href="/styles.css?v=20261226-qa-v2">
+<link rel="stylesheet" href="/admin.css?v=20261226-qa-v2">
+<script src="/site-config.js?v=20261226-qa-v2"></script>
 </head>
 <body class="admin-body">
 <header class="site-header scrolled">
@@ -56,10 +56,10 @@
     </div>
     <button type="button" class="pending-banner" id="pending-banner" hidden></button>
     <div class="admin-mode-tabs" hidden role="tablist" aria-label="Réservations et commandes">
-      <button type="button" class="admin-mode-tab" id="tab-reservations" role="tab" aria-selected="true"><span data-l="fr">Réservations</span><span data-l="en">Reservations</span> <span class="tab-badge" id="badge-reservations" hidden></span></button>
-      <button type="button" class="admin-mode-tab" id="tab-orders" role="tab" aria-selected="false"><span data-l="fr">Commandes</span><span data-l="en">Orders</span> <span class="tab-badge" id="badge-orders" hidden></span></button>
+      <button type="button" class="admin-mode-tab" id="tab-reservations" role="tab" aria-selected="true" aria-controls="reservations-view"><span data-l="fr">Réservations</span><span data-l="en">Reservations</span> <span class="tab-badge" id="badge-reservations" hidden></span></button>
+      <button type="button" class="admin-mode-tab" id="tab-orders" role="tab" aria-selected="false" aria-controls="orders-panel"><span data-l="fr">Commandes</span><span data-l="en">Orders</span> <span class="tab-badge" id="badge-orders" hidden></span></button>
     </div>
-    <div id="reservations-view">
+    <div id="reservations-view" role="tabpanel" aria-labelledby="tab-reservations">
     <button type="button" class="btn btn-primary admin-add" id="add-reservation"><span data-l="fr">+ Ajouter une réservation</span><span data-l="en">+ Add reservation</span></button>
     <section id="scan-panel" class="scan-panel" hidden>
       <h2><span data-l="fr">Réservations scannées</span><span data-l="en">Scanned reservations</span></h2>
@@ -189,7 +189,7 @@
       <div id="history-audit" class="history-audit" hidden></div>
     </section>
     </div>
-    <section id="orders-panel" hidden>
+    <section id="orders-panel" role="tabpanel" aria-labelledby="tab-orders" hidden>
       <p id="orders-empty" class="closed-note" hidden></p>
       <div id="orders-list" class="orders-list"></div>
     </section>
@@ -198,6 +198,6 @@
     </div>
   </section>
 </main>
-<script src="/admin.js?v=20261226-qa-fixes"></script>
+<script src="/admin.js?v=20261226-qa-v2"></script>
 </body>
 </html>
