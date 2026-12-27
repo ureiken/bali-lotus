@@ -77,7 +77,7 @@
 
   function hasUrlLikeText(raw) {
     var s = String(raw || "");
-    return EXPLICIT_hasUrlLikeText(s) || BARE_URL_LONG_TLD_RE.test(s) || BARE_URL_SHORT_TLD_RE.test(s);
+    return EXPLICIT_URL_RE.test(s) || BARE_URL_LONG_TLD_RE.test(s) || BARE_URL_SHORT_TLD_RE.test(s);
   }
   var GUEST_NAME_ALLOWED_RE = /^[A-Za-z\u00C0-\u024F\s'.\u2019-]+$/;
   var JUNK_NAME_TOKENS = {

@@ -276,4 +276,31 @@ import worker, {
   );
 }
 
+// --- 10. reservation.js frontend validators execute cleanly (no ReferenceError) ---
+{
+  const fs = await import("node:fs");
+  const vm = await import("node:vm");
+  const resSrc = fs.readFileSync(new URL("../reservation.js", import.meta.url), "utf8");
+  const helperBlockMatch = resSrc.match(/var CONTROL_OR_ZERO_WIDTH_RE =[\s\S]*?function isValidNotes\(raw\) \{[\s\S]*?\n  \}/);
+  assert.ok(helperBlockMatch, "Could not extract reservation.js validator block");
+  const helperPrefix = resSrc.match(/function nationalDigits\([\s\S]*?\n  \}/);
+  assert.ok(helperPrefix, "Could not extract reservation.js phone helpers");
+  const sandbox = {};
+  vm.runInNewContext(
+    helperPrefix[0] + "\n" + helperBlockMatch[0] + "\nthis.__api = { hasUrlLikeText, isValidGuestName, isValidNanpPhone, isValidEmail, isValidNotes };",
+    sandbox,
+  );
+  const api = sandbox.__api;
+  assert.equal(api.hasUrlLikeText("Près de la fenêtre.Ca serait super"), false);
+  assert.equal(api.hasUrlLikeText("https://evil.ca"), true);
+  assert.equal(api.hasUrlLikeText("www.spam.ca"), true);
+  assert.equal(api.hasUrlLikeText("spam.com"), true);
+  assert.equal(api.isValidGuestName("Élodie Tremblay"), true);
+  assert.equal(api.isValidGuestName("<script>alert(1)</script>"), false);
+  assert.equal(api.isValidNanpPhone("418 656-6667"), true);
+  assert.equal(api.isValidNanpPhone("000 000-0000"), false);
+  assert.equal(api.isValidNotes("Près de la fenêtre.Ca serait super"), true);
+  assert.equal(api.isValidNotes("Visit https://spam.com"), false);
+}
+
 console.log("ALL ISSUE #39 SECURITY HARDENING UNIT TESTS PASSED");
