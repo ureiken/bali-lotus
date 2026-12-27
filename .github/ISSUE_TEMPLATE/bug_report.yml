@@ -1,0 +1,66 @@
+name: Bug report
+description: Report a defect on Restaurant Bali-Lotus (staging or production)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please use clearly labeled TEST data only, and never paste secrets, staff passcodes, or API keys.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: A short description of the problem.
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      description: Where did you see this?
+      options:
+        - staging
+        - prod
+    validations:
+      required: true
+  - type: input
+    id: viewport
+    attributes:
+      label: Viewport/Device
+      description: For example, mobile 375x812, desktop 1920x1072, iPhone Safari.
+      placeholder: mobile 375x812
+    validations:
+      required: false
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Numbered steps that reproduce the issue.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What should have happened.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual Behavior
+      description: What actually happened.
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshot/Logs
+      description: Attach screenshots or paste relevant console/network logs. Do not include secrets.
+    validations:
+      required: false

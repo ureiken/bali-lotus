@@ -1,0 +1,43 @@
+name: Feature request
+description: Propose a new feature or improvement for Restaurant Bali-Lotus
+title: "[Feature]: "
+labels: ["feature"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the goal and how we will know it is done. Never paste secrets, staff passcodes, or API keys.
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What should this feature accomplish, and for whom?
+    validations:
+      required: true
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - frontend
+        - backend
+        - both
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      description: Checklist of conditions that mean this is done.
+      placeholder: |
+        - [ ]
+        - [ ]
+    validations:
+      required: true
+  - type: textarea
+    id: mockup
+    attributes:
+      label: Mockup/Screenshot
+      description: Attach a mockup or screenshot if you have one.
+    validations:
+      required: false
