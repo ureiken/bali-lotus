@@ -50,9 +50,10 @@
   function renderMenu() {
     var tabs = document.getElementById("tabs");
     var grid = document.getElementById("menu-grid");
-    tabs.innerHTML = '<button class="tab" type="button" role="tab" id="tab-tabledhote" data-target="tabledhote" aria-selected="true">Table d\'hôte</button>' + M.categories.map(function (c) {
-      return '<button class="tab" type="button" role="tab" id="tab-' + c.id + '" data-target="cat-' + c.id + '" aria-selected="false">' + esc(lang === "fr" ? c.fr : c.en) + '</button>';
-    }).join("");
+    tabs.innerHTML = '<button class="tab" type="button" role="tab" id="tab-tabledhote" data-target="tabledhote" aria-selected="true">Table d\'hôte</button>' +
+      M.categories.map(function (c) {
+        return '<button class="tab" type="button" role="tab" id="tab-' + c.id + '" data-target="cat-' + c.id + '" aria-selected="false">' + esc(lang === "fr" ? c.fr : c.en) + '</button>';
+      }).join("");
     var tdhLead = lang === "fr" ? "De la soupe au dessert, des soupers pensés pour se laisser servir." : "From soup to dessert, dinners designed so you can simply sit back and enjoy.";
     grid.innerHTML = '<div class="menu-cat tdh-cat" id="tabledhote"><h3 class="cat-title">Table d\'hôte</h3><p class="tdh-lead">' + esc(tdhLead) + '</p><div class="tdh-grid" id="tdh-grid"></div></div>' + M.categories.map(function (c) {
       return '<div class="menu-cat" id="cat-' + c.id + '"><h3 class="cat-title">' + esc(lang === "fr" ? c.fr : c.en) + '</h3>' + c.items.map(dishHTML).join("") + '</div>';
@@ -81,7 +82,30 @@
     document.querySelectorAll(".lang button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.lang === l)); });
     if (window.BLTakeout) window.BLTakeout.refresh();
     document.title = l === "fr" ? "Bali Lotus — Restaurant cambodgien, vietnamien et thaïlandais à Québec" : "Bali Lotus — Cambodian, Vietnamese and Thai restaurant in Quebec City";
+    syncAriaLabels();
     renderMenu();
+  }
+
+  function syncAriaLabels() {
+    var fr = lang === "fr";
+    var cartBtn = document.getElementById("cart-btn");
+    if (cartBtn) cartBtn.setAttribute("aria-label", fr ? "Votre commande" : "Your order");
+    var menuBtnEl = document.querySelector(".menu-btn");
+    if (menuBtnEl) menuBtnEl.setAttribute("aria-label", fr ? "Menu" : "Menu");
+    var navEl = document.getElementById("nav");
+    if (navEl) navEl.setAttribute("aria-label", fr ? "Navigation principale" : "Main navigation");
+    var tabs = document.getElementById("tabs");
+    if (tabs) tabs.setAttribute("aria-label", fr ? "Catégories du menu" : "Menu categories");
+    var slots = document.getElementById("slot-row");
+    if (slots) slots.setAttribute("aria-label", fr ? "Heures disponibles" : "Available times");
+    var cartClose = document.getElementById("cart-close");
+    if (cartClose) cartClose.setAttribute("aria-label", fr ? "Fermer" : "Close");
+    var comboCancel = document.getElementById("combo-cancel");
+    if (comboCancel) comboCancel.setAttribute("aria-label", fr ? "Fermer" : "Close");
+    var toTabs = document.getElementById("to-tabs");
+    if (toTabs) toTabs.setAttribute("aria-label", fr ? "Catégories" : "Categories");
+    var privacyClose = document.querySelector("[data-privacy-close]");
+    if (privacyClose) privacyClose.setAttribute("aria-label", fr ? "Fermer" : "Close");
   }
 
   document.querySelectorAll(".lang button").forEach(function (b) {
@@ -158,7 +182,11 @@
       return true;
     }
     var reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (push) { try { history.pushState(null, "", hash || location.pathname + location.search); } catch (e) {} }
+    if (push) {
+      try { history.pushState(null, "", hash || location.pathname + location.search); } catch (e) {}
+      // pushState does not fire hashchange; takeout view listens for that event.
+      window.dispatchEvent(new Event("hashchange"));
+    }
     if (reduced) { jumpTo(target); return true; }
     transitioning = true;
     fade.classList.add("on");
@@ -199,7 +227,7 @@
   function onScroll() {
     if (!transitioning) lastY = window.scrollY;
     header.classList.toggle("scrolled", window.scrollY > 24);
-    var cats = document.querySelectorAll(".menu-cat");
+    var cats = document.querySelectorAll("#tabledhote, .menu-cat");
     var current = null;
     var offset = 68 + 84 + 100;
     cats.forEach(function (c) { var t = c.getBoundingClientRect().top; if (t <= offset + 40 && (!current || t > current.getBoundingClientRect().top + 4)) current = c; });

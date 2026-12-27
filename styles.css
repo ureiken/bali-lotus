@@ -123,7 +123,7 @@ section{position:relative}
 .tab:hover{color:var(--ink);border-color:var(--line-strong)}
 .tab[aria-selected="true"]{background:var(--pink);border-color:var(--pink);color:#fff}
 .menu-grid{display:grid;gap:clamp(36px,5vw,56px) clamp(40px,6vw,80px)}
-.menu-cat{scroll-margin-top:calc(var(--header-h) + 84px)}
+.menu-cat,#tabledhote{scroll-margin-top:calc(var(--header-h) + 84px)}
 .cat-title{display:flex;align-items:center;gap:14px;margin:0 0 22px;font-family:var(--script);font-weight:400;font-size:clamp(40px,5vw,52px);line-height:1.1;color:var(--leaf)}
 .cat-title::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(156,195,107,.45),transparent)}
 .dish{padding:16px 0;border-bottom:1px dashed rgba(216,185,138,.18)}

@@ -8,7 +8,13 @@ window.BL_CONFIG = {
   // true  : réactive la commande en ligne pour emporter, telle qu'avant.
   // false: hides the online takeout links and buttons (the feature stays in place).
   // true : turns online takeout ordering back on, exactly as before.
+  // Production default: false. Staging sets true for testing only.
   takeoutEnabled: false,
+
+  // Coupure de 17 h pour la commande en ligne / 5 PM ET online-ordering cutoff.
+  // Production default: true (coupure active). Staging sets false for testing only.
+  // Production default: true (cutoff on). Staging sets false for testing only.
+  takeoutCutoffEnabled: true,
 
   // Numéro de cellulaire qui reçoit les commandes pour emporter par texto.
   // Format : "+15145551234" ou "5145551234".
@@ -42,17 +48,52 @@ window.BL_CONFIG = {
     ]
   },
 
-  // Table d'hôte avec « Un plat de votre choix » : choix du plat.
+  // Souper Gastronomique : soupe, rouleau inclus, plat, puis riz sauf certains plats mixtes.
   comboChoice: {
-    // Catégories du menu proposées pour le choix (ids de menu-data.js).
-    // Les desserts et breuvages sont exclus.
-    allowedCategories: ["soupes", "entrees", "riz", "mixtes", "poulet", "boeuf", "porc", "crevettes"],
+    soupCategory: "soupes",
+    includedEntree: { fr: "Rouleau impérial", en: "Imperial Roll" },
+    mainCategories: ["mixtes", "poulet", "boeuf", "porc", "crevettes"],
+    riceCategory: "riz",
+    // Plats mixtes déjà servis avec nouilles, vermicelle ou riz : pas de choix de riz.
+    noRiceDishes: ["Délice du Vietnam", "Assiettes impériales", "Nid de Lotus", "Soupe Phnom Penh"],
+    // Exceptions parmi les plats mixtes : le riz reste offert et obligatoire.
+    riceRequiredMixtes: ["Poulet Général Tao", "Brochettes combinées", "Délice thaïlandais"]
+  },
 
-    // Exceptions : plats qui ne peuvent pas être choisis.
-    // Ajouter le nom français exact du plat, tel qu'écrit au menu, par exemple :
-    //   "Délice du Vietnam",
-    //   "Poulet Général Tao"
-    excludedDishes: [
-    ]
+  // Autres tables d'hôte avec un choix explicite au menu. Souper du Roi et Spécial du chef restent fixes.
+  // Other table d'hôte dinners with an explicit menu choice. King's Dinner and Chef's Special stay fixed.
+  tableDhoteChoices: {
+    "tdh-0": {
+      soups: 0,
+      rice: false,
+      mains: [
+        { key: "mandarin-brochettes-poulet", name: ["Brochettes orientales (poulet)", "Oriental skewers (chicken)"] },
+        { key: "mandarin-porc-kirirom", name: ["Porc Kirirom", "Kirirom Pork"] },
+        { key: "mandarin-poulet-kroeung", name: ["Poulet Kroeung", "Kroeung Chicken"] }
+      ],
+      included: [
+        ["Soupe du jour", "Soup of the day"],
+        ["Rouleaux impériaux (2)", "Imperial rolls (2)"],
+        ["Riz blanc", "White rice"]
+      ]
+    },
+    "tdh-4": {
+      soups: 1,
+      rice: true,
+      included: [
+        ["Rouleaux impériaux (2)", "Imperial rolls (2)"],
+        ["Crevettes d'Angkor", "Angkor Shrimp"]
+      ]
+    },
+    "tdh-5": {
+      soups: 2,
+      rice: true,
+      included: [
+        ["Rouleaux impériaux (4)", "Imperial rolls (4)"],
+        ["Salade Phnom Penh", "Phnom Penh Salad"],
+        ["Poulet Pai Linh", "Pai Linh Chicken"],
+        ["Crevettes Chieng Maï", "Chiang Mai Shrimp"]
+      ]
+    }
   }
 };

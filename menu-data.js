@@ -15,7 +15,7 @@ window.BL_MENU = {
       { n: ["Rouleaux impériaux", "Imperial Rolls"], d: ["Deux rouleaux croustillants farcis de porc", "Two crispy rolls filled with pork"], p: "7,50" },
       { n: ["Papillotes orientales", "Oriental Parcels"], d: ["Porc dans une pâte croustillante", "Pork in a crispy pastry"], p: "10,95" },
       { n: ["Salade cambodgienne", "Cambodian Salad"], d: ["Lamelles de poulet et laitue avec sauce impériale", "Sliced chicken and lettuce with imperial sauce"], p: "13,95" },
-      { n: ["Salade Pnom Penh", "Phnom Penh Salad"], d: ["Lamelles de poulet, crevettes et laitue accompagnée d'une sauce du chef", "Sliced chicken, shrimp and lettuce with the chef's sauce"], p: "16,95" },
+      { n: ["Salade Phnom Penh", "Phnom Penh Salad"], d: ["Lamelles de poulet, crevettes et laitue accompagnée d'une sauce du chef", "Sliced chicken, shrimp and lettuce with the chef's sauce"], p: "16,95" },
       { n: ["Assiette végétarienne", "Vegetarian Plate"], d: ["Assiette de légumes sautés", "Plate of stir-fried vegetables"], p: "18,95" }
     ]},
     { id: "riz", fr: "Riz", en: "Rice", items: [
@@ -34,7 +34,7 @@ window.BL_MENU = {
         opts: [ { n: ["Bœuf et poulet", "Beef and chicken"], p: "24,95" }, { n: ["Suprême de crabe (goberge) et poulet", "Crab supreme (pollock) and chicken"], p: "24,95" }, { n: ["Crevettes", "Shrimp"], p: "25,95" } ] },
       { n: ["Nid de Lotus", "Lotus Nest"], d: ["Nouilles frites sautées aux légumes", "Fried noodles stir-fried with vegetables"],
         opts: [ { n: ["Aux légumes", "With vegetables"], p: "25,95" }, { n: ["Poulet", "Chicken"], p: "26,95" }, { n: ["Suprême de crabe (goberge) et crevettes", "Crab supreme (pollock) and shrimp"], p: "26,95" } ] },
-      { n: ["Soupe Pnom Penh", "Phnom Penh Soup"], d: ["Soupe repas dans un bouillon exquis, servie avec vermicelle de riz", "A meal-sized soup in an exquisite broth, served with rice vermicelli"],
+      { n: ["Soupe Phnom Penh", "Phnom Penh Soup"], d: ["Soupe repas dans un bouillon exquis, servie avec vermicelle de riz", "A meal-sized soup in an exquisite broth, served with rice vermicelli"],
         opts: [ { n: ["Bœuf", "Beef"], p: "17,95" }, { n: ["Crevettes", "Shrimp"], p: "19,95" } ] },
       { n: ["Poulet Général Tao", "General Tao Chicken"], d: ["Poulet croustillant nappé d'une généreuse sauce tao servi avec du riz", "Crispy chicken topped with a generous Tao sauce, served with rice"], p: "26,95" }
     ]},
@@ -100,7 +100,7 @@ window.BL_MENU = {
       ["Une soupe au choix", "A soup of your choice"], ["Rouleaux impériaux (2)", "Imperial rolls (2)"], ["Crevettes d'Angkor (sautées aux champignons, piments verts et rouges)", "Angkor Shrimp (stir-fried with mushrooms, green and red peppers)"],
       ["Un riz ou vermicelle", "Rice or vermicelli"], ["Dessert", "Dessert"], ["Thé au jasmin ou café", "Jasmine tea or coffee"] ] },
     { n: ["Souper du Bali", "Bali Dinner"], p: "78,95", u: ["pour 2 personnes", "for 2 people"], lines: [
-      ["2 soupes de votre choix", "2 soups of your choice"], ["Rouleaux impériaux (4)", "Imperial rolls (4)"], ["Salade Phom Penh", "Phnom Penh Salad"],
+      ["2 soupes de votre choix", "2 soups of your choice"], ["Rouleaux impériaux (4)", "Imperial rolls (4)"], ["Salade Phnom Penh", "Phnom Penh Salad"],
       ["Poulet Pai Linh (sauté aux légumes avec sauce du chef)", "Pai Linh Chicken (stir-fried with vegetables, chef's sauce)"], ["Crevettes Chieng Maï (sautées aux légumes avec sauce orientale)", "Chiang Mai Shrimp (stir-fried with vegetables, oriental sauce)"],
       ["Accompagné de riz ou vermicelle", "Served with rice or vermicelli"], ["Dessert", "Dessert"], ["Thé au jasmin ou café", "Jasmine tea or coffee"] ] }
   ]

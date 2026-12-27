@@ -85,10 +85,10 @@
       track("view_menu_category", { category: cat, menu: tab.closest("#to-tabs") ? "takeout" : "main" });
       return;
     }
-    // Takeout SMS order button (hook; takeout stays hidden while takeoutEnabled is false)
-    var so = t.closest("#send-order, a[href^='sms:']");
+    // Takeout online order button
+    var so = t.closest("#send-order");
     if (so) {
-      if (so.getAttribute("aria-disabled") !== "true") track("takeout_order", { method: "sms" });
+      if (!so.disabled && so.getAttribute("aria-disabled") !== "true") track("takeout_order", { method: "online" });
       return;
     }
     var a = t.closest("a[href]");

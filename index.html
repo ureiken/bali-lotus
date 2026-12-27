@@ -14,11 +14,11 @@
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="preload" href="assets/greatvibes.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="assets/cormorant.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="styles.css?v=20261226-section-gaps">
-<link rel="stylesheet" href="takeout.css">
+<link rel="stylesheet" href="styles.css?v=20261226-qa-fixes">
+<link rel="stylesheet" href="takeout.css?v=20261226-qa-fixes">
 <link rel="stylesheet" href="consent.css">
-<link rel="stylesheet" href="reservation.css?v=20261226-section-gaps">
-<script src="site-config.js?v=20261225-turnstile"></script>
+<link rel="stylesheet" href="reservation.css?v=20261226-qa-fixes">
+<script src="site-config.js?v=20261226-qa-fixes"></script>
 <script>/* Commande en ligne : visible seulement si takeoutEnabled vaut true / online takeout shown only when takeoutEnabled is true */if(window.BL_CONFIG&&window.BL_CONFIG.takeoutEnabled===true)document.documentElement.classList.add("takeout-on");</script>
 <!-- Google Analytics (G-LJ3X86DPNV) : chargé par consent.js seulement après consentement (Loi 25) / loaded by consent.js only after consent (Law 25) -->
 <link rel="canonical" href="https://bali-lotus.com/">
@@ -355,10 +355,12 @@
 <!-- TAKEOUT VIEW -->
 <section class="takeout" id="takeout" hidden aria-labelledby="to-title">
   <div class="wrap to-head">
-    <a class="to-back" href="#accueil"><span aria-hidden="true">‹</span> <span data-l="fr">Retour au site</span><span data-l="en">Back to site</span></a>
+    <a class="to-back" href="/"><span aria-hidden="true">‹</span> <span data-l="fr">Retour au site</span><span data-l="en">Back to site</span></a>
     <p class="kicker"><span data-l="fr">Commande en ligne</span><span data-l="en">Online order</span></p>
     <h2 class="section-title" id="to-title"><span data-l="fr">Pour emporter</span><span data-l="en">Takeout</span></h2>
-    <p class="section-lead"><span data-l="fr">Choisissez vos plats, puis envoyez votre commande par texto.</span><span data-l="en">Choose your dishes, then send your order by text.</span></p>
+    <p class="section-lead"><span data-l="fr">Choisissez vos plats et envoyez votre commande en ligne. Appelez ensuite le 418 656-6667 avec votre numéro de commande pour la confirmer. La cuisine commence seulement après la confirmation. Paiement sur place au ramassage.</span><span data-l="en">Choose your dishes and submit your order online. Then call 418 656-6667 with your order number to confirm it. The kitchen starts only after confirmation. Pay at pickup.</span></p>
+    <p class="takeout-test-banner" id="takeout-test-banner" hidden>Mode test (coupure 17 h contournée)</p>
+    <p class="takeout-closed" id="takeout-closed" role="status" hidden></p>
   </div>
   <div class="tabs-bar to-tabs-bar"><div class="tabs" id="to-tabs" role="tablist" aria-label="Catégories"></div></div>
   <div class="wrap to-layout">
@@ -369,16 +371,35 @@
       <div class="cart-body">
         <div id="cart-lines"></div>
         <div id="cart-totals"></div>
-        <form class="order-form" id="order-form" novalidate onsubmit="return false">
+        <form class="order-form" id="order-form" novalidate>
           <h4><span data-l="fr">Vos coordonnées</span><span data-l="en">Your details</span></h4>
+          <label class="hp" aria-hidden="true">Website<input id="of-website" name="website" type="text" tabindex="-1" autocomplete="off"></label>
           <label><span data-l="fr">Nom</span><span data-l="en">Name</span><input id="of-name" name="name" type="text" autocomplete="name" required></label>
           <label><span data-l="fr">Téléphone</span><span data-l="en">Phone</span><input id="of-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" required></label>
-          <label><span data-l="fr">Heure de ramassage</span><span data-l="en">Pickup time</span><input id="of-pickup" name="pickup" type="time" required></label>
+          <label><span data-l="fr">Courriel *</span><span data-l="en">Email *</span><input id="of-email" name="email" type="email" autocomplete="email" required></label>
+          <label><span data-l="fr">Date de ramassage</span><span data-l="en">Pickup date</span><select id="of-pickup-date" name="pickupDate" required></select></label>
+          <label><span data-l="fr">Heure de ramassage</span><span data-l="en">Pickup time</span><select id="of-pickup-time" name="pickupTime" required></select></label>
+          <p class="order-error" id="pickup-lead-note" role="status" hidden></p>
           <label><span data-l="fr">Note (facultatif)</span><span data-l="en">Note (optional)</span><textarea id="of-note" name="note" rows="2"></textarea></label>
+          <div class="challenge" id="takeout-challenge">
+            <p class="res-label"><span data-l="fr">Vérification</span><span data-l="en">Verification</span></p>
+            <p class="challenge-prompt" id="takeout-challenge-prompt"></p>
+            <div class="challenge-row">
+              <label class="challenge-answer"><span data-l="fr">Votre réponse</span><span data-l="en">Your answer</span><input id="takeout-challenge-answer" name="challengeAnswer" type="text" inputmode="numeric" autocomplete="off" required></label>
+              <button type="button" class="btn btn-ghost" id="takeout-challenge-refresh"><span data-l="fr">Actualiser</span><span data-l="en">Refresh</span></button>
+            </div>
+          </div>
           <p class="order-error" id="order-error" role="alert" hidden></p>
-          <a class="btn btn-primary send-order" id="send-order" href="#"><span data-l="fr">Envoyer la commande par texto</span><span data-l="en">Send order by text</span></a>
-          <p class="send-hint"><span data-l="fr">Votre application de messagerie s'ouvrira avec la commande déjà écrite. Vous n'avez qu'à appuyer sur Envoyer.</span><span data-l="en">Your texting app will open with the order already written. Just tap Send.</span></p>
+          <button class="btn btn-primary send-order" id="send-order" type="submit"><span data-l="fr">Envoyer la commande</span><span data-l="en">Submit order</span></button>
+          <p class="send-hint"><span data-l="fr">La commande reste en attente jusqu'à votre appel au 418 656-6667. Paiement sur place au ramassage.</span><span data-l="en">The order stays pending until you call 418 656-6667. Pay at pickup.</span></p>
         </form>
+        <div class="order-confirm" id="order-confirm" hidden>
+          <h3><span data-l="fr">Commande reçue</span><span data-l="en">Order received</span></h3>
+          <p class="order-code" id="confirm-code"></p>
+          <div id="confirm-lines"></div>
+          <p class="confirm-call" id="confirm-call"></p>
+          <button type="button" class="btn btn-primary" id="new-order"><span data-l="fr">Nouvelle commande</span><span data-l="en">New order</span></button>
+        </div>
         <button type="button" class="linkbtn cart-clear" id="cart-clear" hidden><span data-l="fr">Vider la commande</span><span data-l="en">Clear order</span></button>
       </div>
     </aside>
@@ -388,12 +409,18 @@
 <button type="button" class="cart-bar" id="cart-bar" hidden><span class="cb-count"></span><span class="cb-label"></span><span class="cb-total"></span></button>
 
 <dialog class="combo-dialog" id="combo-dialog" aria-labelledby="combo-dialog-title">
-  <div class="combo-head">
-    <div><p class="kicker" id="combo-dialog-title">Choisissez votre plat</p><h3 id="combo-dialog-sub"></h3></div>
-    <button type="button" class="cart-close" id="combo-cancel" aria-label="Fermer">×</button>
+  <div class="combo-panel">
+    <div class="combo-head">
+      <div><p class="kicker" id="combo-dialog-title">Choisissez votre plat</p><h3 id="combo-dialog-sub"></h3></div>
+      <button type="button" class="combo-close" id="combo-cancel" aria-label="Fermer">×</button>
+    </div>
+    <div class="combo-list" id="combo-list"></div>
+    <div class="combo-foot">
+      <p class="order-error" id="combo-error" role="alert" hidden></p>
+      <button type="button" class="btn btn-ghost" id="combo-close">Fermer</button>
+      <button type="button" class="btn btn-primary" id="combo-confirm">Ajouter</button>
+    </div>
   </div>
-  <div class="combo-list" id="combo-list"></div>
-  <div class="combo-foot"><p class="order-error" id="combo-error" role="alert" hidden></p><button type="button" class="btn btn-primary" id="combo-confirm">Ajouter</button></div>
 </dialog>
 
 <footer class="site-footer">
@@ -454,12 +481,11 @@
   </div>
 </div>
 
-<script src="menu-data.js"></script>
-<script src="site-config.js?v=20261225-turnstile"></script>
-<script src="app.js?v=20261226-email-footer"></script>
-<script src="takeout.js"></script>
-<script src="consent.js?v=20261226-ga-reservation"></script>
+<script src="menu-data.js?v=20261226-qa-fixes"></script>
+<script src="app.js?v=20261226-qa-fixes"></script>
+<script src="takeout.js?v=20261226-qa-fixes"></script>
+<script src="consent.js?v=20261226-qa-fixes"></script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
-<script src="reservation.js?v=20261226-ga-reservation"></script>
+<script src="reservation.js?v=20261226-qa-fixes"></script>
 </body>
 </html>
