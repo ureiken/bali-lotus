@@ -131,11 +131,12 @@
     if (!d) return "";
     return normalizeDishName(d.item && d.item.n ? d.item.n[0] : d.name);
   }
+  // includesSide: true dans menu-data.js : le plat a déjà son accompagnement, donc pas d'étape riz.
+  // includesSide: true in menu-data.js: the dish already has its side, so no rice step.
   function mainNeedsRice(key) {
     var d = dishes[key];
     if (!d) return false;
-    if (d.cat !== "mixtes") return true;
-    return comboRules().riceRequiredMixtes.indexOf(dishBaseName(key)) !== -1;
+    return !(d.item && d.item.includesSide === true);
   }
   function dishLabel(key) {
     var d = dishes[key];

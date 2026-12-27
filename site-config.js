@@ -80,8 +80,8 @@ window.BL_CONFIG = {
     }
   },
 
-  // Autres tables d'hôte avec un choix explicite au menu. Souper du Roi et Spécial du chef restent fixes.
-  // Other table d'hôte dinners with an explicit menu choice. King's Dinner and Chef's Special stay fixed.
+  // Tables d'hôte avec un choix au moment de commander. Bun (27 déc. 2026) : toutes les tables d'hôte offrent le riz blanc ou le vermicelle de riz.
+  // Table d'hôte dinners with a choice when ordering. Bun (Dec 27, 2026): every table d'hôte offers white rice or rice vermicelli.
   tableDhoteChoices: {
     "tdh-0": {
       soups: 0,
@@ -94,6 +94,27 @@ window.BL_CONFIG = {
       included: [
         ["Soupe du jour", "Soup of the day"],
         ["Rouleaux impériaux (2)", "Imperial rolls (2)"]
+      ]
+    },
+    // Souper du Roi et Spécial du chef : seulement le choix du riz (un choix, « par personne »).
+    // King's Dinner and Chef's Special: rice choice only (one pick, "per person").
+    "tdh-2": {
+      soups: 0,
+      rice: true,
+      included: [
+        ["Soupe au suprême de crabe", "Crab supreme soup"],
+        ["Rouleaux impériaux", "Imperial rolls"],
+        ["Assiette impériale au suprême de crabe et poulet", "Imperial plate with crab supreme and chicken"],
+        ["Crevettes Bokor", "Bokor Shrimp"]
+      ]
+    },
+    "tdh-3": {
+      soups: 0,
+      rice: true,
+      included: [
+        ["Soupe Tom Yam", "Tom Yam soup"],
+        ["Rouleaux impériaux (2)", "Imperial rolls (2)"],
+        ["Le combiné : brochette de poulet et Crevettes Bangkok", "The combination: chicken skewer and Bangkok Shrimp"]
       ]
     },
     "tdh-4": {
