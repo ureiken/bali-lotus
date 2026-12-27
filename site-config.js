@@ -60,12 +60,32 @@ window.BL_CONFIG = {
     riceRequiredMixtes: ["Poulet Général Tao", "Brochettes combinées", "Délice thaïlandais"]
   },
 
-  // Autres tables d'hôte avec un choix explicite au menu. Souper du Roi et Spécial du chef restent fixes.
-  // Other table d'hôte dinners with an explicit menu choice. King's Dinner and Chef's Special stay fixed.
+  // Riz des tables d'hôte et du Souper Gastronomique / table d'hôte and Gourmet Dinner rice.
+  // Inclus sans frais : Riz blanc à la vapeur, Vermicelle de riz.
+  // Included at no charge: steamed white rice, rice vermicelli.
+  // otherRice: "extra"  = les autres riz ci-dessous sont offerts avec le supplément indiqué.
+  // otherRice: "remove" = seuls les riz inclus sont offerts (pas de supplément).
+  // otherRice: "extra"  = the other rices below are offered for the surcharge shown.
+  // otherRice: "remove" = only the included rices are offered (no surcharge).
+  // Suppléments confirmés par Bun (27 déc. 2026). Un riz absent de cette liste n'est pas offert.
+  // Surcharges confirmed by Bun (Dec 27, 2026). A rice missing from this list is not offered.
+  comboRice: {
+    included: ["Riz blanc à la vapeur", "Vermicelle de riz"],
+    otherRice: "extra",
+    extraPrices: {
+      "Riz thaï": "3,95",
+      "Riz vietnamien": "3,95",
+      "Riz cambodgien": "5,95",
+      "Riz aux légumes": "7,95"
+    }
+  },
+
+  // Tables d'hôte avec un choix au moment de commander. Bun (27 déc. 2026) : toutes les tables d'hôte offrent le riz blanc ou le vermicelle de riz.
+  // Table d'hôte dinners with a choice when ordering. Bun (Dec 27, 2026): every table d'hôte offers white rice or rice vermicelli.
   tableDhoteChoices: {
     "tdh-0": {
       soups: 0,
-      rice: false,
+      rice: true,
       mains: [
         { key: "mandarin-brochettes-poulet", name: ["Brochettes orientales (poulet)", "Oriental skewers (chicken)"] },
         { key: "mandarin-porc-kirirom", name: ["Porc Kirirom", "Kirirom Pork"] },
@@ -73,8 +93,28 @@ window.BL_CONFIG = {
       ],
       included: [
         ["Soupe du jour", "Soup of the day"],
+        ["Rouleaux impériaux (2)", "Imperial rolls (2)"]
+      ]
+    },
+    // Souper du Roi et Spécial du chef : seulement le choix du riz (un choix, « par personne »).
+    // King's Dinner and Chef's Special: rice choice only (one pick, "per person").
+    "tdh-2": {
+      soups: 0,
+      rice: true,
+      included: [
+        ["Soupe au suprême de crabe", "Crab supreme soup"],
+        ["Rouleaux impériaux", "Imperial rolls"],
+        ["Assiette impériale au suprême de crabe et poulet", "Imperial plate with crab supreme and chicken"],
+        ["Crevettes Bokor", "Bokor Shrimp"]
+      ]
+    },
+    "tdh-3": {
+      soups: 0,
+      rice: true,
+      included: [
+        ["Soupe Tom Yam", "Tom Yam soup"],
         ["Rouleaux impériaux (2)", "Imperial rolls (2)"],
-        ["Riz blanc", "White rice"]
+        ["Le combiné : brochette de poulet et Crevettes Bangkok", "The combination: chicken skewer and Bangkok Shrimp"]
       ]
     },
     "tdh-4": {
@@ -88,6 +128,9 @@ window.BL_CONFIG = {
     "tdh-5": {
       soups: 2,
       rice: true,
+      // Souper du Bali est pour 2 personnes : un choix de riz par personne, chaque supplément compté séparément.
+      // Souper du Bali is for 2 people: one rice choice per person, each surcharge counted separately.
+      ricePicks: 2,
       included: [
         ["Rouleaux impériaux (4)", "Imperial rolls (4)"],
         ["Salade Phnom Penh", "Phnom Penh Salad"],

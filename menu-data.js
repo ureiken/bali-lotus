@@ -21,22 +21,24 @@ window.BL_MENU = {
     { id: "riz", fr: "Riz", en: "Rice", items: [
       { n: ["Riz cambodgien", "Cambodian Rice"], d: ["Riz frit à l'orientale avec œufs et jambon", "Oriental-style fried rice with eggs and ham"], p: "10,95" },
       { n: ["Riz vietnamien", "Vietnamese Rice"], d: ["Riz vapeur avec lamelles de poulet et sauce impériale", "Steamed rice with sliced chicken and imperial sauce"], p: "5,95" },
-      { n: ["Riz thaïlandais", "Thai Rice"], s: 2, d: ["Riz vapeur avec sauce au curry", "Steamed rice with curry sauce"], p: "5,95" },
-      { n: ["Riz végétarien", "Vegetarian Rice"], d: ["Riz frit aux légumes", "Fried rice with vegetables"], p: "14,95" },
+      { n: ["Riz thaï", "Thai Rice"], s: 2, d: ["Riz vapeur avec sauce au curry", "Steamed rice with curry sauce"], p: "5,95" },
+      { n: ["Riz aux légumes", "Vegetable Rice"], d: ["Riz frit aux légumes", "Fried rice with vegetables"], p: "14,95" },
       { n: ["Riz blanc à la vapeur", "Steamed White Rice"], p: "4,25" },
       { n: ["Vermicelle de riz", "Rice Vermicelli"], p: "4,25" }
     ]},
+    // includesSide: true = le plat est déjà servi avec nouilles, vermicelle ou riz : pas de choix de riz en table d'hôte.
+    // includesSide: true = the dish already comes with noodles, vermicelli or rice: no rice choice in a table d'hôte.
     { id: "mixtes", fr: "Plats mixtes", en: "Combination Plates", items: [
-      { n: ["Délice du Vietnam", "Vietnam Delight"], d: ["Plat de crevettes, bœuf et rouleaux impériaux servi avec vermicelle de riz et laitue, accompagné d'une sauce impériale", "Shrimp, beef and imperial rolls served with rice vermicelli and lettuce, with imperial sauce"], p: "26,95" },
+      { n: ["Délice du Vietnam", "Vietnam Delight"], includesSide: true, d: ["Plat de crevettes, bœuf et rouleaux impériaux servi avec vermicelle de riz et laitue, accompagné d'une sauce impériale", "Shrimp, beef and imperial rolls served with rice vermicelli and lettuce, with imperial sauce"], p: "26,95" },
       { n: ["Délice thaïlandais", "Thai Delight"], s: 2, d: ["Bœuf et crevettes sautés avec poivrons rouges et verts dans une sauce spéciale épicée", "Beef and shrimp stir-fried with red and green peppers in a special spicy sauce"], p: "24,95" },
       { n: ["Brochettes combinées", "Combined Skewers"], s: 1, d: ["Brochettes de bœuf et poulet nappées d'une sauce aux oignons doux", "Beef and chicken skewers topped with sweet onion sauce"], p: "23,95" },
-      { n: ["Assiettes impériales", "Imperial Plates"], d: ["Plat de viande, vermicelle de riz et laitue, accompagné d'une sauce légère", "Meat, rice vermicelli and lettuce, with a light sauce"],
+      { n: ["Assiettes impériales", "Imperial Plates"], includesSide: true, d: ["Plat de viande, vermicelle de riz et laitue, accompagné d'une sauce légère", "Meat, rice vermicelli and lettuce, with a light sauce"],
         opts: [ { n: ["Bœuf et poulet", "Beef and chicken"], p: "24,95" }, { n: ["Suprême de crabe (goberge) et poulet", "Crab supreme (pollock) and chicken"], p: "24,95" }, { n: ["Crevettes", "Shrimp"], p: "25,95" } ] },
-      { n: ["Nid de Lotus", "Lotus Nest"], d: ["Nouilles frites sautées aux légumes", "Fried noodles stir-fried with vegetables"],
+      { n: ["Nid de Lotus", "Lotus Nest"], includesSide: true, d: ["Nouilles frites sautées aux légumes", "Fried noodles stir-fried with vegetables"],
         opts: [ { n: ["Aux légumes", "With vegetables"], p: "25,95" }, { n: ["Poulet", "Chicken"], p: "26,95" }, { n: ["Suprême de crabe (goberge) et crevettes", "Crab supreme (pollock) and shrimp"], p: "26,95" } ] },
-      { n: ["Soupe Phnom Penh", "Phnom Penh Soup"], d: ["Soupe repas dans un bouillon exquis, servie avec vermicelle de riz", "A meal-sized soup in an exquisite broth, served with rice vermicelli"],
+      { n: ["Soupe Phnom Penh", "Phnom Penh Soup"], includesSide: true, d: ["Soupe repas dans un bouillon exquis, servie avec vermicelle de riz", "A meal-sized soup in an exquisite broth, served with rice vermicelli"],
         opts: [ { n: ["Bœuf", "Beef"], p: "17,95" }, { n: ["Crevettes", "Shrimp"], p: "19,95" } ] },
-      { n: ["Poulet Général Tao", "General Tao Chicken"], d: ["Poulet croustillant nappé d'une généreuse sauce tao servi avec du riz", "Crispy chicken topped with a generous Tao sauce, served with rice"], p: "26,95" }
+      { n: ["Poulet Général Tao", "General Tao Chicken"], includesSide: true, d: ["Poulet croustillant nappé d'une généreuse sauce tao servi avec du riz", "Crispy chicken topped with a generous Tao sauce, served with rice"], p: "26,95" }
     ]},
     { id: "poulet", fr: "Poulet", en: "Chicken", items: [
       { n: ["Brochettes orientales", "Oriental Skewers"], s: 1, d: ["Brochettes de poulet nappées d'une sauce aux oignons doux", "Chicken skewers topped with sweet onion sauce"], p: "21,95" },
@@ -53,7 +55,7 @@ window.BL_MENU = {
       { n: ["Bœuf oriental", "Oriental Beef"], d: ["Sauté aux légumes et tomates", "Stir-fried with vegetables and tomatoes"], p: "24,95" },
       { n: ["Bœuf Kroeung", "Kroeung Beef"], s: 2, d: ["Sauté aux légumes et citronnelle", "Stir-fried with vegetables and lemongrass"], p: "24,95" },
       { n: ["Bœuf Koral", "Koral Beef"], s: 4, d: ["Sauté avec poivrons rouges et généreusement épicé", "Stir-fried with red peppers and generously spiced"], p: "24,95" },
-      { n: ["Nouilles au bœuf", "Beef Noodles"], d: ["Sauté aux légumes avec nouilles orientales", "Stir-fried with vegetables and oriental noodles"], p: "27,95" }
+      { n: ["Nouilles au bœuf", "Beef Noodles"], includesSide: true, d: ["Sauté aux légumes avec nouilles orientales", "Stir-fried with vegetables and oriental noodles"], p: "27,95" }
     ]},
     { id: "porc", fr: "Porc", en: "Pork", items: [
       { n: ["Porc Kroeung", "Kroeung Pork"], s: 2, d: ["Sauté aux légumes et citronnelle", "Stir-fried with vegetables and lemongrass"], p: "21,95" },
@@ -92,10 +94,10 @@ window.BL_MENU = {
       ["Accompagné de riz ou vermicelle (sauf certains plats sans riz)", "Served with rice or vermicelli (except certain dishes without rice)"], ["Dessert", "Dessert"], ["Thé au jasmin ou café", "Jasmine tea or coffee"] ] },
     { n: ["Souper du Roi", "King's Dinner"], p: "39,95", u: ["par personne", "per person"], lines: [
       ["Soupe au suprême de crabe", "Crab supreme soup"], ["Rouleaux impériaux", "Imperial rolls"], ["Assiette impériale au suprême de crabe et poulet", "Imperial plate with crab supreme and chicken"],
-      ["Crevettes Bokor", "Bokor Shrimp"], ["Riz blanc", "White rice"], ["Dessert", "Dessert"], ["Thé au jasmin ou café", "Jasmine tea or coffee"] ] },
+      ["Crevettes Bokor", "Bokor Shrimp"], ["Riz blanc ou vermicelle de riz", "White rice or rice vermicelli"], ["Dessert", "Dessert"], ["Thé au jasmin ou café", "Jasmine tea or coffee"] ] },
     { n: ["Spécial du chef", "Chef's Special"], p: "37,95", u: ["par personne", "per person"], lines: [
       ["Soupe Tom Yam", "Tom Yam soup"], ["Rouleaux impériaux (2)", "Imperial rolls (2)"], ["Le combiné : brochette de poulet et Crevettes Bangkok", "The combination: chicken skewer and Bangkok Shrimp"],
-      ["Riz", "Rice"], ["Dessert", "Dessert"], ["Thé au jasmin ou café", "Jasmine tea or coffee"] ] },
+      ["Riz blanc ou vermicelle de riz", "White rice or rice vermicelli"], ["Dessert", "Dessert"], ["Thé au jasmin ou café", "Jasmine tea or coffee"] ] },
     { n: ["Souper du Lotus", "Lotus Dinner"], p: "38,95", u: ["par personne", "per person"], lines: [
       ["Une soupe au choix", "A soup of your choice"], ["Rouleaux impériaux (2)", "Imperial rolls (2)"], ["Crevettes d'Angkor (sautées aux champignons, piments verts et rouges)", "Angkor Shrimp (stir-fried with mushrooms, green and red peppers)"],
       ["Un riz ou vermicelle", "Rice or vermicelli"], ["Dessert", "Dessert"], ["Thé au jasmin ou café", "Jasmine tea or coffee"] ] },

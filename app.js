@@ -15,7 +15,7 @@
   // French dish name, and only a parenthetical description after it is shown in English.
   var TDH_DESCRIPTIVE = ["Soupe du jour", "Une soupe au choix", "2 soupes de votre choix", "Un plat de votre choix",
     "Accompagné de riz blanc", "Accompagné de riz ou vermicelle", "Accompagné de riz ou vermicelle (sauf certains plats sans riz)",
-    "Riz blanc", "Riz", "Un riz ou vermicelle", "Dessert", "Thé au jasmin ou café"];
+    "Riz blanc", "Riz", "Riz blanc ou vermicelle de riz", "Un riz ou vermicelle", "Dessert", "Thé au jasmin ou café"];
   function TL(ln) {
     if (lang === "fr" || TDH_DESCRIPTIVE.indexOf(ln[0]) !== -1) return L(ln);
     var fr = ln[0], en = ln[1];
