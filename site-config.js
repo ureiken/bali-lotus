@@ -16,6 +16,21 @@ window.BL_CONFIG = {
   // messagerie du client lui demandera alors de choisir le destinataire.
   takeoutSmsNumber: "",
 
+  // Créneaux de réservation en ligne par jour / online reservation slots by weekday (24 h, America/Toronto).
+  // Liste vide = fermé. Garder identique à ONLINE_RESERVATION_SLOTS_BY_WEEKDAY dans worker/worker.js.
+  // Empty list = closed. Keep identical to ONLINE_RESERVATION_SLOTS_BY_WEEKDAY in worker/worker.js.
+  // Vendredi et samedi : deux services. 7 h 30 comme dernier créneau reste à confirmer avec Bun.
+  // Friday and Saturday: two services. 7:30 PM as the last slot is still to be confirmed with Bun.
+  onlineReservationSlotsByWeekday: {
+    Sunday:    ["17:00", "17:30", "18:00", "18:30", "19:00"],
+    Monday:    [],
+    Tuesday:   [],
+    Wednesday: ["17:00", "17:30", "18:00", "18:30", "19:00"],
+    Thursday:  ["17:00", "17:30", "18:00", "18:30", "19:00"],
+    Friday:    ["17:00", "17:30", "19:00", "19:30"],
+    Saturday:  ["17:00", "17:30", "19:00", "19:30"]
+  },
+
   // Heures d'ouverture. Une ligne par groupe de jours.
   // closed: true affiche « Fermé » / « Closed ».
   hours: [

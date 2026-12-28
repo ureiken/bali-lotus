@@ -274,12 +274,26 @@
     return torontoClock().time;
   }
 
-  // Last online slot by day: Wednesday, Thursday and Sunday close at 9 PM (last slot 19:00);
-  // Friday and Saturday close at 10 PM (last slot 20:00). The server enforces the same rule.
-  function lastOnlineSlot(dateStr) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || "")) return "20:00";
-    var day = weekdayIndex(dateStr);
-    return day === 5 || day === 6 ? "20:00" : "19:00";
+  // Online reservation slots by weekday: read from site-config.js (onlineReservationSlotsByWeekday).
+  // Mirror used only if site-config.js is missing or lacks the setting; keep identical to site-config.js
+  // and to ONLINE_RESERVATION_SLOTS_BY_WEEKDAY in worker/worker.js.
+  var FALLBACK_ONLINE_SLOTS_BY_WEEKDAY = {
+    Sunday: ["17:00", "17:30", "18:00", "18:30", "19:00"],
+    Monday: [],
+    Tuesday: [],
+    Wednesday: ["17:00", "17:30", "18:00", "18:30", "19:00"],
+    Thursday: ["17:00", "17:30", "18:00", "18:30", "19:00"],
+    Friday: ["17:00", "17:30", "19:00", "19:30"],
+    Saturday: ["17:00", "17:30", "19:00", "19:30"]
+  };
+  var WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+  function onlineSlotsForDate(dateStr) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || "")) return null;
+    var name = WEEKDAY_NAMES[weekdayIndex(dateStr)];
+    var cfg = window.BL_CONFIG && window.BL_CONFIG.onlineReservationSlotsByWeekday;
+    if (cfg && typeof cfg === "object" && Array.isArray(cfg[name])) return cfg[name];
+    return FALLBACK_ONLINE_SLOTS_BY_WEEKDAY[name];
   }
 
   function isDiningDay(dateStr) {
@@ -627,8 +641,10 @@
       .then(function (res) { return res.json(); })
       .then(function (data) {
         if (state.date !== requested) return;
-        var lastSlot = lastOnlineSlot(requested);
-        state.slots = (data.slots || []).filter(function (slot) { return slot <= lastSlot; });
+        var allowedSlots = onlineSlotsForDate(requested);
+        state.slots = (data.slots || []).filter(function (slot) {
+          return slot <= "20:00" && (!allowedSlots || allowedSlots.indexOf(slot) !== -1);
+        });
         // If a previously selected time is no longer offered for this date, clear it.
         if (state.time && state.slots.indexOf(state.time) === -1) state.time = "";
         state.closed = !!data.closed || !state.slots.length;
