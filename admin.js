@@ -2378,14 +2378,57 @@
     return (hour < 10 ? "0" : "") + hour + ":" + (minute < 10 ? "0" : "") + minute;
   }
 
+  function scanIsIsoDate(value) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(value || "");
+  }
+
+  function scanIsRealDate(value) {
+    if (!scanIsIsoDate(value)) return false;
+    var year = parseInt(value.slice(0, 4), 10);
+    var month = parseInt(value.slice(5, 7), 10);
+    var day = parseInt(value.slice(8, 10), 10);
+    var date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  }
+
+  /* Newly scanned rows only: year 1970 keeps month/day and moves to the
+     earliest America/Toronto year that is today or later. Impossible
+     dates stay as scanned so staff can correct them. */
+  function scanAdjustDate(rawDate) {
+    var value = String(rawDate || "").trim();
+    if (!scanIsIsoDate(value)) return { date: "", yearAdjusted: false };
+    if (value.slice(0, 4) !== "1970") return { date: value, yearAdjusted: false };
+    if (!scanIsRealDate(value)) return { date: value, yearAdjusted: false };
+    var month = value.slice(5, 7);
+    var day = value.slice(8, 10);
+    var today = torontoToday();
+    var year = parseInt(today.slice(0, 4), 10);
+    for (var i = 0; i < 9; i++) {
+      var candidate = String(year + i) + "-" + month + "-" + day;
+      if (scanIsRealDate(candidate) && candidate >= today) {
+        return { date: candidate, yearAdjusted: candidate !== value };
+      }
+    }
+    return { date: value, yearAdjusted: false };
+  }
+
+  function scanDateFlags(dateStr) {
+    var value = String(dateStr || "").trim();
+    if (!value) return { past: false, invalid: false };
+    if (!scanIsIsoDate(value) || !scanIsRealDate(value)) return { past: false, invalid: true };
+    return { past: value < torontoToday(), invalid: false };
+  }
+
   function scanNormalizeRow(raw) {
     var tables = (Array.isArray(raw.tables) ? raw.tables : [])
       .map(function (x) { return String(x).trim().toLowerCase(); })
       .filter(function (x, i, a) { return TABLES.indexOf(x) !== -1 && a.indexOf(x) === i; });
     var conf = typeof raw.confidence === "number" ? raw.confidence : 0.5;
+    var adjusted = scanAdjustDate(raw.date);
     return {
       name: String(raw.name || "").trim(),
-      date: /^\d{4}-\d{2}-\d{2}$/.test(raw.date || "") ? raw.date : "",
+      date: adjusted.date,
+      yearAdjusted: !!(adjusted.yearAdjusted || raw.yearAdjusted),
       time: scanNormalizeTime(raw.time),
       party: Math.min(30, Math.max(1, parseInt(raw.party, 10) || 2)),
       phone: String(raw.phone || "").trim(),
@@ -2452,7 +2495,7 @@
     }));
   }
 
-  function scanField(row, key, labelFr, labelEn, type, attrs) {
+  function scanField(row, key, labelFr, labelEn, type, attrs, onChange) {
     var label = document.createElement("label");
     label.className = "scan-field";
     var span = document.createElement("span");
@@ -2462,7 +2505,7 @@
     if (attrs) Object.keys(attrs).forEach(function (k) { input.setAttribute(k, attrs[k]); });
     input.disabled = scanBusy || row.done;
     input.value = key === "tables" ? row.tables.join(", ") : (row[key] == null ? "" : row[key]);
-    input.addEventListener("input", function () {
+    function syncValue() {
       if (key === "tables") {
         row.tables = input.value.split(/[,\s]+/).map(function (x) { return x.trim().toLowerCase(); })
           .filter(function (x, i, a) { return TABLES.indexOf(x) !== -1 && a.indexOf(x) === i; });
@@ -2470,11 +2513,41 @@
         row.party = Math.min(30, Math.max(1, parseInt(input.value, 10) || 2));
       } else {
         row[key] = input.value.trim();
+        if (key === "date") row.yearAdjusted = false;
       }
-    });
+      if (typeof onChange === "function") onChange();
+    }
+    input.addEventListener("input", syncValue);
+    input.addEventListener("change", syncValue);
     label.appendChild(span);
     label.appendChild(input);
     return label;
+  }
+
+  function syncScanDateFlags(card, row) {
+    var flags = scanDateFlags(row.date);
+    var box = card.querySelector(".scan-date-flags");
+    if (!box) return;
+    box.innerHTML = "";
+    if (row.yearAdjusted) {
+      var adjusted = document.createElement("p");
+      adjusted.className = "scan-result";
+      adjusted.textContent = t("Année ajustée : 1970 → " + String(row.date).slice(0, 4), "Year adjusted: 1970 → " + String(row.date).slice(0, 4));
+      box.appendChild(adjusted);
+    }
+    if (flags.invalid) {
+      var bad = document.createElement("span");
+      bad.className = "scan-badge is-low";
+      bad.textContent = "⚠ " + t("Date invalide — à corriger", "Invalid date — please fix") +
+        (row.date ? " (" + row.date + ")" : "");
+      box.appendChild(bad);
+    } else if (flags.past) {
+      var past = document.createElement("span");
+      past.className = "scan-badge is-low";
+      past.textContent = "⚠ " + t("Date passée — à vérifier avant l'import", "Past date — check before import");
+      box.appendChild(past);
+    }
+    box.hidden = !box.childNodes.length;
   }
 
   function renderScanRows() {
@@ -2512,16 +2585,22 @@
         head.appendChild(upd);
       }
       card.appendChild(head);
+      var dateFlags = document.createElement("div");
+      dateFlags.className = "scan-date-flags";
+      card.appendChild(dateFlags);
       var grid = document.createElement("div");
       grid.className = "scan-grid";
       grid.appendChild(scanField(row, "name", "Nom", "Name"));
-      grid.appendChild(scanField(row, "date", "Date", "Date", "date"));
+      grid.appendChild(scanField(row, "date", "Date", "Date", scanDateFlags(row.date).invalid ? "text" : "date", scanDateFlags(row.date).invalid ? { inputmode: "numeric", placeholder: "AAAA-MM-JJ" } : null, function () {
+        syncScanDateFlags(card, row);
+      }));
       grid.appendChild(scanField(row, "time", "Heure", "Time", "time"));
       grid.appendChild(scanField(row, "party", "Personnes", "Party", "number", { min: "1", max: "30" }));
       grid.appendChild(scanField(row, "phone", "Téléphone", "Phone", "tel"));
       grid.appendChild(scanField(row, "tables", "Tables", "Tables"));
       grid.appendChild(scanField(row, "notes", "Notes", "Notes"));
       card.appendChild(grid);
+      syncScanDateFlags(card, row);
       if (row.result) {
         var res = document.createElement("p");
         res.className = "scan-result";
