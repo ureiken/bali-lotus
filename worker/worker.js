@@ -1989,12 +1989,18 @@ const SCAN_RATE_LIMIT = 10;
 const SCAN_RATE_WINDOW_MS = 60 * 1000;
 const SCAN_MAX_ROWS = 60;
 
-const SCAN_PROMPT = `You read photos of a handwritten or printed restaurant reservation book (Restaurant Bali-Lotus, Quebec; notes may be in French or English).
+function scanPrompt() {
+  // Build this inside the request handler. Cloudflare Workers freeze Date at
+  // module scope, so new Date() there is 1970-01-01 and would tell the model
+  // to use year 1970 whenever the sheet omits the year.
+  const today = torontoToday();
+  const year = today.slice(0, 4);
+  return `You read photos of a handwritten or printed restaurant reservation book (Restaurant Bali-Lotus, Quebec; notes may be in French or English).
 Extract every reservation line visible in the image.
 Return ONLY a JSON object, no markdown, no explanation, with this exact shape:
 {"rows":[{"name":"","date":"YYYY-MM-DD","time":"HH:MM","party":2,"phone":"","tables":[],"notes":"","confidence":0.9}]}
 Rules:
-- date: ISO date YYYY-MM-DD. If the year is not written, use the year ${new Date().getUTCFullYear()} (or the next year if the month has clearly passed). If the date cannot be read, use "".
+- date: ISO date YYYY-MM-DD. Today in America/Toronto is ${today}. If the year is not written, use the year ${year} (or the next year if the month has clearly passed). Never use 1970 unless that year is actually written. If the date cannot be read, use "".
 - time: ALWAYS 24-hour HH:MM (e.g. "19 h 30" -> "19:30", "7pm" -> "19:00"). If unreadable, use "".
 - Book times are often written Quebec-style with the letter "h" between the hour and minutes: "5h00", "6h30", "5h", "17h00", "8h00", "7h30", "5 h 30", etc. Convert every such time to 24-hour HH:MM.
 - Dinner PM is assumed for bare hours 1-11 with no AM/PM marker: "5h00" -> "17:00", "6h30" -> "18:30", "5h" -> "17:00", "7h15" -> "19:15", "7h30" -> "19:30", "8h00" -> "20:00". Hours already written on the 24-hour clock stay as they are: "17h00" -> "17:00", "19h30" -> "19:30".
@@ -2027,6 +2033,7 @@ Examples, for a page headed "Samedi 26 déc 2026":
 - "Denis G. 2p 17h00" -> name "Denis G.", date "2026-12-26", time "17:00", party 2, tables [], notes ""
 - Ignore crossed-out lines, the header line itself as a reservation, and blank lines.
 - If no reservations are visible, return {"rows":[]}.`;
+}
 
 function scanUnavailable() {
   return json(503, { error: "scan_unavailable" });
@@ -2134,6 +2141,31 @@ const SCAN_MONTHS = {
   decembre: 12, dec: 12,
 };
 
+function isScanCalendarDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+// Newly scanned rows only: year 1970 keeps month/day and moves to the earliest
+// America/Toronto year that is today or later. Impossible dates stay unchanged.
+function rewriteScanYear1970(value, today = torontoToday()) {
+  const date = String(value ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date.slice(0, 4) !== "1970") return date;
+  if (!isScanCalendarDate(date)) return date;
+  const month = date.slice(5, 7);
+  const day = date.slice(8, 10);
+  const todayYear = Number(String(today).slice(0, 4));
+  for (let year = todayYear; year <= todayYear + 8; year++) {
+    const candidate = `${year}-${month}-${day}`;
+    if (isScanCalendarDate(candidate) && candidate >= today) return candidate;
+  }
+  return date;
+}
+
 // Page header such as "Samedi 26 déc 2026" -> "2026-12-26". ISO dates pass through.
 function normalizeScanDate(value) {
   const date = String(value ?? "").trim();
@@ -2208,9 +2240,12 @@ function normalizeScanRow(raw) {
   if (!Number.isFinite(confidence)) confidence = 0.5;
   if (confidence > 1 && confidence <= 100) confidence = confidence / 100;
   confidence = Math.min(1, Math.max(0, confidence));
+  const parsedDate = normalizeScanDate(date);
+  const rewrittenDate = rewriteScanYear1970(parsedDate);
   const row = {
     name: cleanText(raw.name, 80),
-    date: normalizeScanDate(date),
+    date: rewrittenDate,
+    yearAdjusted: !!(parsedDate && rewrittenDate && parsedDate !== rewrittenDate),
     time: normalizeScanTime(raw.time),
     party,
     phone: cleanText(raw.phone, 30),
@@ -2248,7 +2283,7 @@ async function scanReservations(env, req) {
         {
           role: "user",
           content: [
-            { type: "text", text: SCAN_PROMPT },
+            { type: "text", text: scanPrompt() },
             { type: "image_url", image_url: { url: parsed.dataUrl } },
           ],
         },
