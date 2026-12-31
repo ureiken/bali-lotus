@@ -16,6 +16,11 @@ window.BL_CONFIG = {
   // messagerie du client lui demandera alors de choisir le destinataire.
   takeoutSmsNumber: "",
 
+  // Coupure des réservations en ligne pour le soir même / same-day online reservation cutoff.
+  // À partir de cette heure (America/Toronto), aujourd'hui n'est plus réservable en ligne.
+  // From this America/Toronto time, today can no longer be booked online.
+  sameDayCutoff: "16:30",
+
   // Heures d'ouverture. Une ligne par groupe de jours.
   // closed: true affiche « Fermé » / « Closed ».
   hours: [

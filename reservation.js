@@ -187,7 +187,8 @@
     control.classList.toggle("is-invalid", !!key);
     if (control.matches("input, textarea")) control.setAttribute("aria-invalid", key ? "true" : "false");
     errorEl.hidden = !key;
-    errorEl.textContent = key ? fieldMessage(key) : "";
+    if (key === "same_day_cutoff") fillCutoffMessage(errorEl);
+    else errorEl.textContent = key ? fieldMessage(key) : "";
   }
 
   function setFieldError(field, key) {
@@ -288,9 +289,27 @@
     return day !== 1 && day !== 2;
   }
 
+  function sameDayCutoffTime() {
+    var cfg = window.BL_CONFIG && window.BL_CONFIG.sameDayCutoff;
+    return typeof cfg === "string" && /^\d{2}:\d{2}$/.test(cfg) ? cfg : "16:30";
+  }
+
   function sameDayCutoffActive() {
     var today = torontoToday();
-    return isDiningDay(today) && torontoNowTime() >= "17:00";
+    return isDiningDay(today) && torontoNowTime() >= sameDayCutoffTime();
+  }
+
+  function fillCutoffMessage(el) {
+    if (!el) return;
+    el.textContent = "";
+    el.appendChild(document.createTextNode(t(
+      "Pour une réservation ce soir, veuillez appeler le restaurant directement. ",
+      "For a reservation tonight, please call the restaurant directly. "
+    )));
+    var link = document.createElement("a");
+    link.href = "tel:+14186566667";
+    link.textContent = "418-656-6667";
+    el.appendChild(link);
   }
 
   function formatTime(hhmm) {
@@ -342,7 +361,7 @@
     if (dateStr > maxOnlineDate()) return true;
     if (!isDiningDay(dateStr)) return true;
     if (Object.prototype.hasOwnProperty.call(blockedDates, dateStr)) return true;
-    return dateStr === torontoToday() && torontoNowTime() >= "17:00";
+    return dateStr === torontoToday() && torontoNowTime() >= sameDayCutoffTime();
   }
 
   function nextOpenDay() {
@@ -458,15 +477,7 @@
     note.hidden = !show;
     note.textContent = "";
     if (!show) return;
-    note.appendChild(document.createTextNode(t(
-      "Les réservations en ligne pour ce soir ferment à 17 h 00. Pour une table ce soir, veuillez appeler au ",
-      "Online reservations for tonight close at 5:00 PM. To reserve a table for tonight, please call us at "
-    )));
-    var link = document.createElement("a");
-    link.href = "tel:4186566667";
-    link.textContent = "418 656-6667";
-    note.appendChild(link);
-    note.appendChild(document.createTextNode("."));
+    fillCutoffMessage(note);
   }
 
   function syncCutoff() {
@@ -505,8 +516,8 @@
       "Online reservations can be made up to 2 months in advance. For a later date, please call 418 656-6667."
     );
     if (reason === "same_day_cutoff") return t(
-      "Les réservations en ligne pour ce soir ferment à 17 h 00. Pour une table ce soir, veuillez appeler au 418 656-6667.",
-      "Online reservations for tonight close at 5:00 PM. To reserve a table for tonight, please call us at 418 656-6667."
+      "Pour une réservation ce soir, veuillez appeler le restaurant directement. 418-656-6667",
+      "For a reservation tonight, please call the restaurant directly. 418-656-6667"
     );
     return t("Aucun service ce jour-là.", "No seating that day.");
   }
@@ -596,7 +607,8 @@
     }
     if (state.closed || !state.slots.length) {
       els.closed.hidden = false;
-      els.closed.textContent = closedMessage(state.reason, state.date);
+      if (state.reason === "same_day_cutoff") fillCutoffMessage(els.closed);
+      else els.closed.textContent = closedMessage(state.reason, state.date);
       state.time = "";
       setBookingLocked(true);
       return;
@@ -839,6 +851,17 @@
           var data = result.data || {};
           track("reservation_error", funnelParams({ error_code: data.error || ("http_" + result.status) }));
           var serverField = data.field;
+          if (data.error === "same_day_cutoff") {
+            state.closed = true;
+            state.reason = "same_day_cutoff";
+            state.slots = [];
+            state.time = "";
+            renderCalendar();
+            renderSlots();
+            showFieldErrors([{ field: "date", key: "same_day_cutoff" }]);
+            resetTurnstile();
+            return;
+          }
           if (serverField === "name" || serverField === "phone" || serverField === "email" || serverField === "notes" || serverField === "verification" || serverField === "date" || serverField === "time") {
             var key = serverField;
             if (serverField === "date" && (data.error === "blocked_date" || data.error === "date_blocked")) {
@@ -881,7 +904,12 @@
     if (!state.party || state.party === "5+") return;
     if (state.closed) {
       clearFieldErrors();
-      showError(closedMessage(state.reason, state.date));
+      if (state.reason === "same_day_cutoff") {
+        els.error.hidden = false;
+        fillCutoffMessage(els.error);
+      } else {
+        showError(closedMessage(state.reason, state.date));
+      }
       return;
     }
     var errors = [];
