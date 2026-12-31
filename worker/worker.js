@@ -1,4 +1,6 @@
 const TZ = "America/Toronto";
+// Online reservations for tonight close at this America/Toronto time on open days.
+const SAME_DAY_CUTOFF = "16:30";
 const HOLIDAYS = new Set(["2026-12-23", "2026-12-24", "2026-12-25"]);
 
 function partsInToronto(date = new Date()) {
@@ -49,7 +51,20 @@ function isBeyondOnlineWindow(dateStr, now = new Date()) {
 
 function isSameDayOnlineCutoff(dateStr, now = new Date()) {
   const parts = partsInToronto(now);
-  return dateStr === parts.date && parts.time >= "17:00";
+  return dateStr === parts.date && parts.time >= SAME_DAY_CUTOFF;
+}
+
+function sameDayCutoffSubmitError(dateStr, now = new Date()) {
+  if (!isSameDayOnlineCutoff(dateStr, now)) return null;
+  return {
+    status: 400,
+    error: "same_day_cutoff",
+    field: "date",
+    message: {
+      fr: "Pour une réservation ce soir, veuillez appeler le restaurant directement. 418-656-6667",
+      en: "For a reservation tonight, please call the restaurant directly. 418-656-6667",
+    },
+  };
 }
 
 function weekdayName(dateStr) {
@@ -1329,15 +1344,13 @@ async function createReservation(env, req, ctx) {
     }, { "retry-after": String(phone24h.retryAfterSec) });
   }
   const now = new Date();
-  if (isSameDayOnlineCutoff(date, now)) {
+  const cutoffError = sameDayCutoffSubmitError(date, now);
+  if (cutoffError) {
     await auditReject("same_day_cutoff");
-    return json(400, {
-      error: "same_day_cutoff",
-      field: "date",
-      message: {
-        fr: "Les réservations en ligne pour ce soir ferment à 17 h 00. Pour une table ce soir, veuillez appeler au 418 656-6667.",
-        en: "Online reservations for tonight close at 5:00 PM. To reserve a table for tonight, please call us at 418 656-6667.",
-      },
+    return json(cutoffError.status, {
+      error: cutoffError.error,
+      field: cutoffError.field,
+      message: cutoffError.message,
     });
   }
   if (isBeyondOnlineWindow(date, now)) {
@@ -2556,4 +2569,8 @@ export {
   isBookableSlot,
   isManualSlot,
   isAfterLastOnlineSlot,
+  SAME_DAY_CUTOFF,
+  isSameDayOnlineCutoff,
+  sameDayCutoffSubmitError,
+  torontoToday,
 };
