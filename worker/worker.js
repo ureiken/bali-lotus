@@ -92,39 +92,52 @@ function isManualSlot(timeStr) {
   return manualSlots().includes(timeStr);
 }
 
+// Online reservation slots by weekday (24 h, America/Toronto). Empty list = closed.
+// Mirror of onlineReservationSlotsByWeekday in site-config.js: keep both identical.
+// Wednesday, Thursday, Sunday: every 30 minutes from 5:00 PM to 7:00 PM.
+// Friday, Saturday (two services): 5:00, 5:30, 7:00 and 7:30 PM only. 7:30 PM as the last
+// Friday/Saturday slot is still unconfirmed with Bun; change it here and in site-config.js.
+// Staff/manual reservations (isManualSlot) are not limited by this.
+const ONLINE_RESERVATION_SLOTS_BY_WEEKDAY = {
+  Sunday:    ["17:00", "17:30", "18:00", "18:30", "19:00"],
+  Monday:    [],
+  Tuesday:   [],
+  Wednesday: ["17:00", "17:30", "18:00", "18:30", "19:00"],
+  Thursday:  ["17:00", "17:30", "18:00", "18:30", "19:00"],
+  Friday:    ["17:00", "17:30", "19:00", "19:30"],
+  Saturday:  ["17:00", "17:30", "19:00", "19:30"],
+};
+
 function slotsForDate(dateStr) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return { ok: false, reason: "invalid_date", slots: [] };
   if (HOLIDAYS.has(dateStr)) return { ok: true, closed: true, reason: "holiday", slots: [] };
   const day = weekdayName(dateStr);
-  if (day === "Monday" || day === "Tuesday") {
+  const slots = (ONLINE_RESERVATION_SLOTS_BY_WEEKDAY[day] || []).slice();
+  if (!slots.length) {
     return { ok: true, closed: true, reason: "weekly_closed", slots: [] };
   }
-  if (!["Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].includes(day)) {
-    return { ok: true, closed: true, reason: "weekly_closed", slots: [] };
-  }
-  // Last online reservation slot depends on the day:
-  // Wednesday, Thursday and Sunday close at 9 PM -> last slot 7:00 PM.
-  // Friday and Saturday close at 10 PM -> last slot 8:00 PM.
-  // Staff/manual reservations (isManualSlot) are not limited by this.
-  const lastSlot = lastOnlineSlotForWeekday(day);
-  const slots = [];
-  for (let minutes = 17 * 60; minutes <= toMinutes(lastSlot); minutes += 30) {
-    slots.push(fromMinutes(minutes));
-  }
-  return { ok: true, closed: false, reason: null, slots, weekday: day, lastSlot };
+  return { ok: true, closed: false, reason: null, slots, weekday: day, lastSlot: slots[slots.length - 1] };
 }
 
-function lastOnlineSlotForWeekday(day) {
-  return day === "Friday" || day === "Saturday" ? "20:00" : "19:00";
-}
-
-// True when the date is an open day but the time is after that day's last online slot,
-// e.g. 19:30 or 20:00 on a Wednesday, Thursday or Sunday.
-function isAfterLastOnlineSlot(dateStr, timeStr) {
+// True when the date is an open day but the time is not one of that day's online slots,
+// e.g. 18:00 on a Friday or Saturday, or 19:30 on a Wednesday, Thursday or Sunday.
+function isOutsideOnlineSlots(dateStr, timeStr) {
   if (!/^\d{2}:\d{2}$/.test(timeStr)) return false;
   const info = slotsForDate(dateStr);
   if (!info.ok || info.closed) return false;
-  return timeStr > info.lastSlot;
+  return !info.slots.includes(timeStr);
+}
+
+function formatSlotList(slots, lang) {
+  const labels = slots.map((slot) => {
+    const [h, m] = slot.split(":").map(Number);
+    if (lang === "fr") return h + " h " + String(m).padStart(2, "0");
+    const suffix = h >= 12 ? "PM" : "AM";
+    return (h % 12 || 12) + ":" + String(m).padStart(2, "0") + " " + suffix;
+  });
+  if (labels.length < 2) return labels.join("");
+  const last = labels.pop();
+  return labels.join(", ") + (lang === "fr" ? " ou " : " or ") + last;
 }
 
 function isBookableSlot(dateStr, timeStr, now = new Date()) {
@@ -1370,13 +1383,14 @@ async function createReservation(env, req, ctx) {
   }
   if (time > "20:00" || !isBookableSlot(date, time, now)) {
     await auditReject("invalid_slot");
-    if (isAfterLastOnlineSlot(date, time)) {
+    if (isOutsideOnlineSlots(date, time)) {
+      const daySlots = slotsForDate(date).slots;
       return json(400, {
         error: "invalid_slot",
         field: "time",
         message: {
-          fr: "Le mercredi, le jeudi et le dimanche, la dernière réservation en ligne est à 19 h 00. Le vendredi et le samedi, elle est à 20 h 00. Veuillez choisir une heure plus tôt.",
-          en: "On Wednesday, Thursday and Sunday, the last online reservation is at 7:00 PM. On Friday and Saturday, it is at 8:00 PM. Please choose an earlier time.",
+          fr: "Cette heure n'est pas offerte en ligne pour cette date. Heures offertes : " + formatSlotList(daySlots, "fr") + ". Veuillez en choisir une.",
+          en: "That time is not offered online for that date. Available times: " + formatSlotList(daySlots, "en") + ". Please choose one of them.",
         },
       });
     }
@@ -2773,11 +2787,12 @@ export {
   slotsForDate,
   isBookableSlot,
   isManualSlot,
-  isAfterLastOnlineSlot,
   SAME_DAY_CUTOFF,
   isSameDayOnlineCutoff,
   sameDayCutoffSubmitError,
   torontoToday,
+  isOutsideOnlineSlots,
+  ONLINE_RESERVATION_SLOTS_BY_WEEKDAY,
   inferScannedDate,
   readScanPageContext,
   parseFrenchDayMonth,
