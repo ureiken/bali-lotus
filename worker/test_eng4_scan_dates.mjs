@@ -117,11 +117,26 @@ check("worker leaves impossible 1970-02-29 unchanged and unadjusted", () => {
   assert.equal(row.yearAdjusted, false);
 });
 check("worker leaves non-1970 dates unchanged", () => {
+  // ENG-6: a past date with no explicit year rolls forward; an explicit year stays.
+  // Future dates stay unchanged. See inferScannedDate.
+  const rolled = (value) => {
+    if (value >= today) return value;
+    const md = value.slice(5);
+    for (let yr = y; yr <= y + 1; yr++) {
+      const candidate = yr + "-" + md;
+      const parsed = new Date(candidate + "T00:00:00Z");
+      if (!Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === candidate && candidate >= today) return candidate;
+    }
+    return value;
+  };
   for (const v of ["2026-12-28", "2025-06-15", "2027-01-05", "1971-01-05"]) {
     const row = normalizeScanRow({ name: "T", date: v, time: "17:00" });
-    assert.equal(row.date, v);
-    assert.equal(row.yearAdjusted, false);
+    const want = rolled(v);
+    assert.equal(row.date, want);
+    assert.equal(row.yearAdjusted, want !== v);
   }
+  const explicit = normalizeScanRow({ name: "T", date: "2026-12-28", dateText: "28 décembre 2026", yearExplicit: true, time: "17:00" });
+  assert.equal(explicit.date, "2026-12-28");
   assert.equal(normalizeScanDate("2026-12-28"), "2026-12-28");
 });
 check("worker keeps unreadable date empty", () => {

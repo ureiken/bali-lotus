@@ -2403,7 +2403,7 @@
     var day = value.slice(8, 10);
     var today = torontoToday();
     var year = parseInt(today.slice(0, 4), 10);
-    for (var i = 0; i < 9; i++) {
+    for (var i = 0; i < 2; i++) {
       var candidate = String(year + i) + "-" + month + "-" + day;
       if (scanIsRealDate(candidate) && candidate >= today) {
         return { date: candidate, yearAdjusted: candidate !== value };
