@@ -92,39 +92,52 @@ function isManualSlot(timeStr) {
   return manualSlots().includes(timeStr);
 }
 
+// Online reservation slots by weekday (24 h, America/Toronto). Empty list = closed.
+// Mirror of onlineReservationSlotsByWeekday in site-config.js: keep both identical.
+// Wednesday, Thursday, Sunday: every 30 minutes from 5:00 PM to 7:00 PM.
+// Friday, Saturday (two services): 5:00, 5:30, 7:00 and 7:30 PM only. 7:30 PM as the last
+// Friday/Saturday slot is still unconfirmed with Bun; change it here and in site-config.js.
+// Staff/manual reservations (isManualSlot) are not limited by this.
+const ONLINE_RESERVATION_SLOTS_BY_WEEKDAY = {
+  Sunday:    ["17:00", "17:30", "18:00", "18:30", "19:00"],
+  Monday:    [],
+  Tuesday:   [],
+  Wednesday: ["17:00", "17:30", "18:00", "18:30", "19:00"],
+  Thursday:  ["17:00", "17:30", "18:00", "18:30", "19:00"],
+  Friday:    ["17:00", "17:30", "19:00", "19:30"],
+  Saturday:  ["17:00", "17:30", "19:00", "19:30"],
+};
+
 function slotsForDate(dateStr) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return { ok: false, reason: "invalid_date", slots: [] };
   if (HOLIDAYS.has(dateStr)) return { ok: true, closed: true, reason: "holiday", slots: [] };
   const day = weekdayName(dateStr);
-  if (day === "Monday" || day === "Tuesday") {
+  const slots = (ONLINE_RESERVATION_SLOTS_BY_WEEKDAY[day] || []).slice();
+  if (!slots.length) {
     return { ok: true, closed: true, reason: "weekly_closed", slots: [] };
   }
-  if (!["Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].includes(day)) {
-    return { ok: true, closed: true, reason: "weekly_closed", slots: [] };
-  }
-  // Last online reservation slot depends on the day:
-  // Wednesday, Thursday and Sunday close at 9 PM -> last slot 7:00 PM.
-  // Friday and Saturday close at 10 PM -> last slot 8:00 PM.
-  // Staff/manual reservations (isManualSlot) are not limited by this.
-  const lastSlot = lastOnlineSlotForWeekday(day);
-  const slots = [];
-  for (let minutes = 17 * 60; minutes <= toMinutes(lastSlot); minutes += 30) {
-    slots.push(fromMinutes(minutes));
-  }
-  return { ok: true, closed: false, reason: null, slots, weekday: day, lastSlot };
+  return { ok: true, closed: false, reason: null, slots, weekday: day, lastSlot: slots[slots.length - 1] };
 }
 
-function lastOnlineSlotForWeekday(day) {
-  return day === "Friday" || day === "Saturday" ? "20:00" : "19:00";
-}
-
-// True when the date is an open day but the time is after that day's last online slot,
-// e.g. 19:30 or 20:00 on a Wednesday, Thursday or Sunday.
-function isAfterLastOnlineSlot(dateStr, timeStr) {
+// True when the date is an open day but the time is not one of that day's online slots,
+// e.g. 18:00 on a Friday or Saturday, or 19:30 on a Wednesday, Thursday or Sunday.
+function isOutsideOnlineSlots(dateStr, timeStr) {
   if (!/^\d{2}:\d{2}$/.test(timeStr)) return false;
   const info = slotsForDate(dateStr);
   if (!info.ok || info.closed) return false;
-  return timeStr > info.lastSlot;
+  return !info.slots.includes(timeStr);
+}
+
+function formatSlotList(slots, lang) {
+  const labels = slots.map((slot) => {
+    const [h, m] = slot.split(":").map(Number);
+    if (lang === "fr") return h + " h " + String(m).padStart(2, "0");
+    const suffix = h >= 12 ? "PM" : "AM";
+    return (h % 12 || 12) + ":" + String(m).padStart(2, "0") + " " + suffix;
+  });
+  if (labels.length < 2) return labels.join("");
+  const last = labels.pop();
+  return labels.join(", ") + (lang === "fr" ? " ou " : " or ") + last;
 }
 
 function isBookableSlot(dateStr, timeStr, now = new Date()) {
@@ -1370,13 +1383,14 @@ async function createReservation(env, req, ctx) {
   }
   if (time > "20:00" || !isBookableSlot(date, time, now)) {
     await auditReject("invalid_slot");
-    if (isAfterLastOnlineSlot(date, time)) {
+    if (isOutsideOnlineSlots(date, time)) {
+      const daySlots = slotsForDate(date).slots;
       return json(400, {
         error: "invalid_slot",
         field: "time",
         message: {
-          fr: "Le mercredi, le jeudi et le dimanche, la dernière réservation en ligne est à 19 h 00. Le vendredi et le samedi, elle est à 20 h 00. Veuillez choisir une heure plus tôt.",
-          en: "On Wednesday, Thursday and Sunday, the last online reservation is at 7:00 PM. On Friday and Saturday, it is at 8:00 PM. Please choose an earlier time.",
+          fr: "Cette heure n'est pas offerte en ligne pour cette date. Heures offertes : " + formatSlotList(daySlots, "fr") + ". Veuillez en choisir une.",
+          en: "That time is not offered online for that date. Available times: " + formatSlotList(daySlots, "en") + ". Please choose one of them.",
         },
       });
     }
@@ -2011,9 +2025,9 @@ function scanPrompt() {
   return `You read photos of a handwritten or printed restaurant reservation book (Restaurant Bali-Lotus, Quebec; notes may be in French or English).
 Extract every reservation line visible in the image.
 Return ONLY a JSON object, no markdown, no explanation, with this exact shape:
-{"rows":[{"name":"","date":"YYYY-MM-DD","time":"HH:MM","party":2,"phone":"","tables":[],"notes":"","confidence":0.9}]}
+{"pageYear":null,"pageMonth":null,"pageWeekday":null,"pageHeader":null,"rows":[{"name":"","date":"YYYY-MM-DD","dateText":"","yearExplicit":false,"time":"HH:MM","party":2,"phone":"","tables":[],"notes":"","confidence":0.9}]}
 Rules:
-- date: ISO date YYYY-MM-DD. Today in America/Toronto is ${today}. If the year is not written, use the year ${year} (or the next year if the month has clearly passed). Never use 1970 unless that year is actually written. If the date cannot be read, use "".
+- date: ISO date YYYY-MM-DD. Today in America/Toronto is ${today}. Do not invent a year. If a year is printed anywhere on the page, including a mini calendar such as "Janvier 2027" or a page header, return that as pageYear. French dates are day then month: "2 janvier" and "02/01" mean 2 January, never 1 February. Set yearExplicit true only when the year is written on that entry. If the year is not written on the entry, still return the day and month and set yearExplicit false. Never use 1970 unless that year is actually written. If the date cannot be read, use "". Also return pageMonth, pageWeekday, and pageHeader from the page.
 - time: ALWAYS 24-hour HH:MM (e.g. "19 h 30" -> "19:30", "7pm" -> "19:00"). If unreadable, use "".
 - Book times are often written Quebec-style with the letter "h" between the hour and minutes: "5h00", "6h30", "5h", "17h00", "8h00", "7h30", "5 h 30", etc. Convert every such time to 24-hour HH:MM.
 - Dinner PM is assumed for bare hours 1-11 with no AM/PM marker: "5h00" -> "17:00", "6h30" -> "18:30", "5h" -> "17:00", "7h15" -> "19:15", "7h30" -> "19:30", "8h00" -> "20:00". Hours already written on the 24-hour clock stay as they are: "17h00" -> "17:00", "19h30" -> "19:30".
@@ -2172,11 +2186,214 @@ function rewriteScanYear1970(value, today = torontoToday()) {
   const month = date.slice(5, 7);
   const day = date.slice(8, 10);
   const todayYear = Number(String(today).slice(0, 4));
-  for (let year = todayYear; year <= todayYear + 8; year++) {
+  for (let year = todayYear; year <= todayYear + 1; year++) {
     const candidate = `${year}-${month}-${day}`;
     if (isScanCalendarDate(candidate) && candidate >= today) return candidate;
   }
   return date;
+}
+
+const SCAN_YEAR_MONTHS = {
+  janvier: 1, january: 1, jan: 1,
+  fevrier: 2, february: 2, fev: 2, feb: 2,
+  mars: 3, march: 3, mar: 3,
+  avril: 4, april: 4, avr: 4, apr: 4,
+  mai: 5, may: 5,
+  juin: 6, june: 6, jun: 6,
+  juillet: 7, july: 7, juil: 7, jul: 7,
+  aout: 8, august: 8, aug: 8,
+  septembre: 9, september: 9, sept: 9, sep: 9,
+  octobre: 10, october: 10, oct: 10,
+  novembre: 11, november: 11, nov: 11,
+  decembre: 12, december: 12, dec: 12,
+};
+
+const SCAN_WEEKDAYS = {
+  dimanche: 0, sunday: 0, dim: 0, sun: 0,
+  lundi: 1, monday: 1, lun: 1, mon: 1,
+  mardi: 2, tuesday: 2, mar: 2, tue: 2,
+  mercredi: 3, wednesday: 3, mer: 3, wed: 3,
+  jeudi: 4, thursday: 4, jeu: 4, thu: 4,
+  vendredi: 5, friday: 5, ven: 5, fri: 5,
+  samedi: 6, saturday: 6, sam: 6, sat: 6,
+};
+
+function foldScanText(value) {
+  return String(value ?? "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+}
+
+function pad2(value) {
+  return String(value).padStart(2, "0");
+}
+
+function isoDate(year, month, day) {
+  return `${year}-${pad2(month)}-${pad2(day)}`;
+}
+
+function weekdayIndex(dateStr) {
+  const year = Number(dateStr.slice(0, 4));
+  const month = Number(dateStr.slice(5, 7));
+  const day = Number(dateStr.slice(8, 10));
+  return new Date(Date.UTC(year, month - 1, day, 17)).getUTCDay();
+}
+
+function dayDistance(a, b) {
+  const ms = Date.UTC(Number(a.slice(0, 4)), Number(a.slice(5, 7)) - 1, Number(a.slice(8, 10)))
+    - Date.UTC(Number(b.slice(0, 4)), Number(b.slice(5, 7)) - 1, Number(b.slice(8, 10)));
+  return Math.abs(ms) / 86400000;
+}
+
+function parseScanWeekday(value) {
+  const text = foldScanText(value);
+  if (!text) return null;
+  const names = Object.keys(SCAN_WEEKDAYS).sort((a, b) => b.length - a.length);
+  for (const name of names) {
+    if (new RegExp(`\\b${name}\\b`).test(text)) return SCAN_WEEKDAYS[name];
+  }
+  return null;
+}
+
+function parseScanPageYear(value) {
+  if (typeof value === "number" && Number.isInteger(value) && value >= 2000 && value <= 2100) return value;
+  const match = foldScanText(value).match(/\b(20\d{2})\b/);
+  return match ? Number(match[1]) : null;
+}
+
+function parseScanPageMonth(value) {
+  if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 12) return value;
+  const text = foldScanText(value);
+  const names = Object.keys(SCAN_YEAR_MONTHS).sort((a, b) => b.length - a.length);
+  for (const name of names) {
+    if (new RegExp(`\\b${name}\\b`).test(text)) return SCAN_YEAR_MONTHS[name];
+  }
+  return null;
+}
+
+// French books write day before month: 2 janvier and 02/01 are 2 January.
+function parseFrenchDayMonth(value) {
+  const text = foldScanText(value).trim();
+  if (!text || /^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+  const named = /(?:^|\b)(\d{1,2})\s+([a-z]+)\.?(?:\s+(20\d{2}))?\b/.exec(text);
+  if (named && SCAN_YEAR_MONTHS[named[2]]) {
+    return { day: Number(named[1]), month: SCAN_YEAR_MONTHS[named[2]], year: named[3] ? Number(named[3]) : null };
+  }
+  const numeric = /(?:^|\b)(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](20\d{2}))?\b/.exec(text);
+  if (!numeric) return null;
+  const day = Number(numeric[1]);
+  const month = Number(numeric[2]);
+  if (day < 1 || day > 31 || month < 1 || month > 12) return null;
+  return { day, month, year: numeric[3] ? Number(numeric[3]) : null };
+}
+
+function rollForwardIfPast(month, day, year, today) {
+  const todayYear = Number(String(today).slice(0, 4));
+  let nextYear = year;
+  while (nextYear <= todayYear + 1) {
+    const candidate = isoDate(nextYear, month, day);
+    if (isScanCalendarDate(candidate) && candidate >= today) return candidate;
+    nextYear += 1;
+  }
+  return "";
+}
+
+function nearestWeekdayDate(month, day, weekday, today) {
+  const todayYear = Number(today.slice(0, 4));
+  let best = "";
+  let bestDistance = Infinity;
+  for (let year = todayYear - 1; year <= todayYear + 2; year += 1) {
+    const candidate = isoDate(year, month, day);
+    if (!isScanCalendarDate(candidate) || weekdayIndex(candidate) !== weekday) continue;
+    const distance = dayDistance(candidate, today);
+    if (distance < bestDistance || (distance === bestDistance && candidate >= today && best < today)) {
+      best = candidate;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+/**
+ * Year inference for newly scanned reservations.
+ * Order: explicit year on the entry > page year > weekday match > past-date roll-forward.
+ * An explicit year on the entry is never replaced. 1970 is treated as missing, not explicit.
+ */
+function inferScannedDate(input, today = torontoToday()) {
+  const row = input && typeof input === "object" ? input : { date: input };
+  const rawDate = String(row.date ?? "").trim();
+  const dateText = String(row.dateText ?? row.writtenDate ?? "").trim();
+  const french = parseFrenchDayMonth(dateText) || parseFrenchDayMonth(rawDate);
+  let month = french?.month ?? null;
+  let day = french?.day ?? null;
+  let isoYear = null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+    isoYear = Number(rawDate.slice(0, 4));
+    if (!isScanCalendarDate(rawDate) && !french) {
+      return { date: rawDate, yearAdjusted: false, yearExplicit: false, invalid: true };
+    }
+    if (month == null || day == null) {
+      month = Number(rawDate.slice(5, 7));
+      day = Number(rawDate.slice(8, 10));
+    }
+  }
+  if (!month || !day) {
+    const adjusted = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? { date: rewriteScanYear1970(rawDate, today), yearAdjusted: rewriteScanYear1970(rawDate, today) !== rawDate } : { date: rawDate || "", yearAdjusted: false };
+    return { date: adjusted.date || null, yearAdjusted: !!adjusted.yearAdjusted, yearExplicit: false };
+  }
+
+  const writtenYear = french?.year ?? null;
+  // Only a year written on the entry is explicit. A model-filled current year is not.
+  const yearExplicit = writtenYear != null && writtenYear !== 1970
+    || (row.yearExplicit === true && isoYear && isoYear !== 1970);
+
+  if (isoYear === 1970 || writtenYear === 1970) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate) && !isScanCalendarDate(rawDate)) {
+      return { date: rawDate, yearAdjusted: false, yearExplicit: false, invalid: true };
+    }
+    const rewritten = rollForwardIfPast(month, day, Number(today.slice(0, 4)), today);
+    if (!rewritten) return { date: rawDate, yearAdjusted: false, yearExplicit: false, invalid: true };
+    return { date: rewritten, yearAdjusted: rewritten !== rawDate, yearExplicit: false };
+  }
+
+  if (yearExplicit) {
+    const year = writtenYear || isoYear;
+    const date = isoDate(year, month, day);
+    return { date: isScanCalendarDate(date) ? date : rawDate, yearAdjusted: false, yearExplicit: true };
+  }
+
+  const pageYear = parseScanPageYear(row.pageYear) || parseScanPageYear(row.pageHeader) || parseScanPageYear(row.header);
+  const weekday = parseScanWeekday(row.pageWeekday) ?? parseScanWeekday(row.pageHeader) ?? parseScanWeekday(row.header) ?? parseScanWeekday(dateText);
+  let year = null;
+  if (pageYear) year = pageYear;
+  else if (weekday != null) {
+    const matched = nearestWeekdayDate(month, day, weekday, today);
+    if (matched) year = Number(matched.slice(0, 4));
+  }
+  if (!year) year = isoYear && isoYear !== 1970 ? isoYear : Number(today.slice(0, 4));
+
+  let date = isoDate(year, month, day);
+  if (!isScanCalendarDate(date)) {
+    return { date: rawDate || null, yearAdjusted: false, yearExplicit: false };
+  }
+  if (date < today) {
+    const rolled = rollForwardIfPast(month, day, year + 1, today);
+    if (rolled) date = rolled;
+  }
+  return {
+    date,
+    yearAdjusted: !isoYear || date !== rawDate,
+    yearExplicit: false,
+  };
+}
+
+function readScanPageContext(parsed) {
+  const source = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  const header = source.pageHeader || source.header || source.pageDateText || "";
+  return {
+    pageYear: parseScanPageYear(source.pageYear) || parseScanPageYear(header),
+    pageMonth: parseScanPageMonth(source.pageMonth) || parseScanPageMonth(header),
+    pageWeekday: source.pageWeekday || (parseScanWeekday(header) != null ? header : ""),
+    pageHeader: header,
+  };
 }
 
 // Page header such as "Samedi 26 déc 2026" -> "2026-12-26". ISO dates pass through.
@@ -2242,7 +2459,7 @@ function normalizeScanTables(rawTables, notes) {
   return tables.slice(0, 10);
 }
 
-function normalizeScanRow(raw) {
+function normalizeScanRow(raw, page = {}) {
   if (!raw || typeof raw !== "object") return null;
   const date = String(raw.date ?? "").trim();
   const partyRaw = raw.party ?? raw.party_size ?? raw.partySize ?? raw.guests;
@@ -2253,12 +2470,13 @@ function normalizeScanRow(raw) {
   if (!Number.isFinite(confidence)) confidence = 0.5;
   if (confidence > 1 && confidence <= 100) confidence = confidence / 100;
   confidence = Math.min(1, Math.max(0, confidence));
-  const parsedDate = normalizeScanDate(date);
+  const inferred = inferScannedDate({ ...raw, ...page }, torontoToday());
+  const parsedDate = inferred.date || normalizeScanDate(date);
   const rewrittenDate = rewriteScanYear1970(parsedDate);
   const row = {
     name: cleanText(raw.name, 80),
     date: rewrittenDate,
-    yearAdjusted: !!(parsedDate && rewrittenDate && parsedDate !== rewrittenDate),
+    yearAdjusted: !!(inferred.yearAdjusted || (parsedDate && rewrittenDate && parsedDate !== rewrittenDate)),
     time: normalizeScanTime(raw.time),
     party,
     phone: cleanText(raw.phone, 30),
@@ -2315,7 +2533,8 @@ async function scanReservations(env, req) {
     console.error("scan_ai_unparseable");
     return json(502, { error: "scan_unavailable" });
   }
-  const rows = rawRows.map(normalizeScanRow).filter(Boolean).slice(0, SCAN_MAX_ROWS);
+  const page = readScanPageContext(data);
+  const rows = rawRows.map((row) => normalizeScanRow(row, page)).filter(Boolean).slice(0, SCAN_MAX_ROWS);
   return json(200, { rows });
 }
 
@@ -2568,9 +2787,15 @@ export {
   slotsForDate,
   isBookableSlot,
   isManualSlot,
-  isAfterLastOnlineSlot,
   SAME_DAY_CUTOFF,
   isSameDayOnlineCutoff,
   sameDayCutoffSubmitError,
   torontoToday,
+  isOutsideOnlineSlots,
+  ONLINE_RESERVATION_SLOTS_BY_WEEKDAY,
+  inferScannedDate,
+  readScanPageContext,
+  parseFrenchDayMonth,
+  rewriteScanYear1970,
+  isScanCalendarDate,
 };
