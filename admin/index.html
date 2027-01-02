@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Réservations">
 <link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/admin.css?v=20261226-nom-wide">
+<link rel="stylesheet" href="/admin.css?v=20270102-eng10">
 </head>
 <body class="admin-body">
 <header class="site-header scrolled">
@@ -163,6 +163,12 @@
         <label><span data-l="fr">Raison (interne, facultatif)</span><span data-l="en">Reason (internal, optional)</span><input id="closure-reason" type="text" maxlength="200" autocomplete="off"></label>
       </div>
       <label><span data-l="fr">Message aux clients (facultatif)</span><span data-l="en">Guest message (optional)</span><input id="closure-guest" type="text" maxlength="200" autocomplete="off"></label>
+      <fieldset class="closure-scope" id="closure-scope">
+        <legend><span data-l="fr">Bloquer la date entière ou seulement des heures précises ?</span><span data-l="en">Block the whole date or only specific times?</span></legend>
+        <label class="closure-scope-option"><input type="radio" name="closure-scope" value="whole" checked> <span data-l="fr">Date entière</span><span data-l="en">Whole date</span></label>
+        <label class="closure-scope-option"><input type="radio" name="closure-scope" value="slots"> <span data-l="fr">Heures précises</span><span data-l="en">Specific times</span></label>
+      </fieldset>
+      <div id="closure-slots" class="closure-slots" hidden></div>
       <button type="button" class="btn btn-primary" id="closure-add"><span data-l="fr">Bloquer cette date</span><span data-l="en">Block this date</span></button>
       <p id="closures-status" class="scan-status" role="status"></p>
       <div id="closures-list" class="history-results"></div>
@@ -185,6 +191,6 @@
     </div>
   </section>
 </main>
-<script src="/admin.js?v=20270102-eng8c"></script>
+<script src="/admin.js?v=20270102-eng10"></script>
 </body>
 </html>

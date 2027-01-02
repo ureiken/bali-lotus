@@ -3160,10 +3160,78 @@
      GET/POST /api/admin/blocked-dates, DELETE /api/admin/blocked-dates/:date.
      Graceful "bientôt disponible" until live. State at end + guards for
      init-order (setLang runs before this section executes). */
-  var blockedRows = null; // [{date, reason, guestMessage}] admin view
+  var blockedRows = null; // [{date, reason, guestMessage, times}] admin view
+  var editingClosureDate = "";
+  var CLOSURE_WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  var CLOSURE_FALLBACK_SLOTS = {
+    Sunday: ["17:00", "17:30", "18:00", "18:30", "19:00"],
+    Monday: [],
+    Tuesday: [],
+    Wednesday: ["17:00", "17:30", "18:00", "18:30", "19:00"],
+    Thursday: ["17:00", "17:30", "18:00", "18:30", "19:00"],
+    Friday: ["17:00", "17:30", "19:00", "19:30"],
+    Saturday: ["17:00", "17:30", "19:00", "19:30"]
+  };
   function closuresEl(id) { return document.getElementById(id); }
+  function blockedRowFor(dateStr) {
+    if (!blockedRows) return null;
+    for (var i = 0; i < blockedRows.length; i++) if (blockedRows[i].date === dateStr) return blockedRows[i];
+    return null;
+  }
+  function closureTimes(row) {
+    return row && Array.isArray(row.times) && row.times.length ? row.times : null;
+  }
   function isBlockedDate(dateStr) {
-    return !!(blockedRows && blockedRows.some(function (r) { return r.date === dateStr; }));
+    var row = blockedRowFor(dateStr);
+    return !!(row && !closureTimes(row));
+  }
+  function onlineSlotsForClosure(dateStr) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || "")) return [];
+    var name = CLOSURE_WEEKDAYS[weekdayIndex(dateStr)];
+    var cfg = window.BL_CONFIG && window.BL_CONFIG.onlineReservationSlotsByWeekday;
+    if (cfg && Array.isArray(cfg[name])) return cfg[name].slice();
+    return (CLOSURE_FALLBACK_SLOTS[name] || []).slice();
+  }
+  function selectedClosureScope() {
+    var picked = document.querySelector('input[name="closure-scope"]:checked');
+    return picked && picked.value === "slots" ? "slots" : "whole";
+  }
+  function selectedClosureTimes() {
+    var box = closuresEl("closure-slots");
+    if (!box) return [];
+    return Array.prototype.map.call(box.querySelectorAll('input[type="checkbox"]:checked'), function (input) {
+      return input.value;
+    });
+  }
+  function renderClosureSlots(preselected) {
+    var box = closuresEl("closure-slots");
+    var dateEl = closuresEl("closure-date");
+    if (!box) return;
+    var slotsMode = selectedClosureScope() === "slots";
+    box.hidden = !slotsMode;
+    box.innerHTML = "";
+    if (!slotsMode) return;
+    var date = dateEl ? dateEl.value : "";
+    var slots = onlineSlotsForClosure(date);
+    if (!slots.length) {
+      var empty = document.createElement("p");
+      empty.className = "history-meta";
+      empty.textContent = t("Aucune heure en ligne ce jour-là. Bloquez la date entière.", "No online times that day. Block the whole date.");
+      box.appendChild(empty);
+      return;
+    }
+    var chosen = preselected || [];
+    slots.forEach(function (slot) {
+      var label = document.createElement("label");
+      label.className = "closure-slot";
+      var input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = slot;
+      input.checked = chosen.indexOf(slot) !== -1;
+      label.appendChild(input);
+      label.appendChild(document.createTextNode(slot));
+      box.appendChild(label);
+    });
   }
   function syncClosures() { if (blockedRows) renderClosures(); syncManualBlockedWarn(); }
   function syncManualBlockedWarn() {
@@ -3171,11 +3239,17 @@
     if (!warn) return;
     var dateEl = document.getElementById("manual-date");
     var date = dateEl ? dateEl.value : "";
-    var show = !!(date && isBlockedDate(date));
+    var row = date ? blockedRowFor(date) : null;
+    var times = closureTimes(row);
+    var show = !!row;
     warn.hidden = !show;
-    warn.textContent = show ? t(
-      "⚠ Date bloquée (fermeture) : les réservations en ligne sont refusées ce jour-là. Vous pouvez quand même enregistrer cette réservation manuelle.",
-      "⚠ Blocked date (closure): online reservations are refused that day. You can still save this manual reservation.") : "";
+    if (!show) { warn.textContent = ""; return; }
+    warn.textContent = times
+      ? t("⚠ Certaines heures sont bloquées en ligne ce jour-là (" + times.join(", ") + "). Vous pouvez quand même enregistrer cette réservation manuelle.",
+        "⚠ Some times are blocked online that day (" + times.join(", ") + "). You can still save this manual reservation.")
+      : t(
+        "⚠ Date bloquée (fermeture) : les réservations en ligne sont refusées ce jour-là. Vous pouvez quand même enregistrer cette réservation manuelle.",
+        "⚠ Blocked date (closure): online reservations are refused that day. You can still save this manual reservation.");
   }
   function closuresUnavailable() {
     var st = closuresEl("closures-status");
@@ -3197,8 +3271,8 @@
       .then(function (data) {
         if (!data) return;
         blockedRows = (data.blockedDates || data.dates || data.rows || []).map(function (r) {
-          return typeof r === "string" ? { date: r, reason: "", guestMessage: "" }
-            : { date: r.date, reason: r.reason || "", guestMessage: r.guestMessage || r.guest_message || "" };
+          return typeof r === "string" ? { date: r, reason: "", guestMessage: "", times: null }
+            : { date: r.date, reason: r.reason || "", guestMessage: r.guestMessage || r.guest_message || "", times: Array.isArray(r.times) ? r.times : null };
         }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
         var st = closuresEl("closures-status");
         if (st) st.textContent = "";
@@ -3226,6 +3300,10 @@
       title.textContent = "🚫 " + formatClosureDate(row.date);
       el.appendChild(title);
       var bits = [];
+      var times = closureTimes(row);
+      bits.push(times
+        ? t("Heures bloquées : ", "Blocked times: ") + times.join(", ")
+        : t("Date entière", "Whole date"));
       if (row.reason) bits.push(t("Raison : ", "Reason: ") + row.reason);
       if (row.guestMessage) bits.push(t("Message clients : ", "Guest message: ") + row.guestMessage);
       if (bits.length) {
@@ -3234,6 +3312,29 @@
         meta.textContent = bits.join(" · ");
         el.appendChild(meta);
       }
+      var actions = document.createElement("div");
+      actions.className = "closure-actions";
+      var edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "btn btn-ghost history-restore";
+      edit.textContent = t("Modifier", "Edit");
+      edit.addEventListener("click", function () {
+        editingClosureDate = row.date;
+        var dateEl = closuresEl("closure-date");
+        if (dateEl) dateEl.value = row.date;
+        var reasonEl = closuresEl("closure-reason");
+        if (reasonEl) reasonEl.value = row.reason || "";
+        var guestEl = closuresEl("closure-guest");
+        if (guestEl) guestEl.value = row.guestMessage || "";
+        var scope = times ? "slots" : "whole";
+        var radio = document.querySelector('input[name="closure-scope"][value="' + scope + '"]');
+        if (radio) radio.checked = true;
+        renderClosureSlots(times || []);
+        var addBtn = closuresEl("closure-add");
+        if (addBtn) addBtn.querySelectorAll("[data-l]").forEach(function (span) {
+          span.textContent = span.getAttribute("data-l") === "en" ? "Save blocked times" : "Enregistrer le blocage";
+        });
+      });
       var remove = document.createElement("button");
       remove.type = "button";
       remove.className = "btn btn-ghost history-restore";
@@ -3247,7 +3348,9 @@
           .then(function () { showBanner(t("Date débloquée.", "Date unblocked.")); loadClosures(); })
           .catch(function () { remove.disabled = false; closuresUnavailable(); });
       });
-      el.appendChild(remove);
+      actions.appendChild(edit);
+      actions.appendChild(remove);
+      el.appendChild(actions);
       box.appendChild(el);
     });
   }
@@ -3257,7 +3360,9 @@
     var st = closuresEl("closures-status");
     if (!date) { if (st) st.textContent = t("Choisissez une date.", "Choose a date."); return; }
     if (date < torontoToday()) { if (st) st.textContent = t("Cette date est déjà passée.", "That date has already passed."); return; }
-    if (isBlockedDate(date)) { if (st) st.textContent = t("Cette date est déjà bloquée.", "That date is already blocked."); return; }
+    var scope = selectedClosureScope();
+    var times = scope === "slots" ? selectedClosureTimes() : null;
+    if (scope === "slots" && !times.length) { if (st) st.textContent = t("Choisissez au moins une heure.", "Choose at least one time."); return; }
     var btn = closuresEl("closure-add");
     if (btn) btn.disabled = true;
     // Warn (don't auto-cancel) if reservations already exist that day.
@@ -3280,16 +3385,26 @@
             date: date,
             reason: (closuresEl("closure-reason") || {}).value ? closuresEl("closure-reason").value.trim() : "",
             guestMessage: (closuresEl("closure-guest") || {}).value ? closuresEl("closure-guest").value.trim() : "",
+            times: times,
           }),
         });
       })
       .then(function (res) {
         if (!res) return;
         if (!res.ok) throw new Error("block");
-        showBanner(t("Date bloquée : réservations en ligne refusées ce jour-là.", "Date blocked: online reservations refused that day."));
+        showBanner(times
+          ? t("Heures bloquées : réservations en ligne refusées à ces heures.", "Times blocked: online reservations refused at those times.")
+          : t("Date bloquée : réservations en ligne refusées ce jour-là.", "Date blocked: online reservations refused that day."));
+        editingClosureDate = "";
         if (dateEl) dateEl.value = "";
         var r = closuresEl("closure-reason"); if (r) r.value = "";
         var g = closuresEl("closure-guest"); if (g) g.value = "";
+        var whole = document.querySelector('input[name="closure-scope"][value="whole"]');
+        if (whole) whole.checked = true;
+        renderClosureSlots([]);
+        if (btn) btn.querySelectorAll("[data-l]").forEach(function (span) {
+          span.textContent = span.getAttribute("data-l") === "en" ? "Block this date" : "Bloquer cette date";
+        });
         loadClosures();
       })
       .catch(closuresUnavailable)
@@ -3308,11 +3423,17 @@
     closuresToggle.setAttribute("aria-expanded", "true");
     var dateEl = closuresEl("closure-date");
     if (dateEl) { dateEl.min = torontoToday(); if (!dateEl.value) dateEl.value = torontoToday(); }
+    renderClosureSlots([]);
     panelEl.scrollIntoView({ behavior: "smooth", block: "start" });
     loadClosures();
   });
   var closureAdd = closuresEl("closure-add");
   if (closureAdd) closureAdd.addEventListener("click", addClosure);
+  var closureDateInput = closuresEl("closure-date");
+  if (closureDateInput) closureDateInput.addEventListener("change", function () { renderClosureSlots(selectedClosureTimes()); });
+  document.querySelectorAll('input[name="closure-scope"]').forEach(function (input) {
+    input.addEventListener("change", function () { renderClosureSlots(selectedClosureTimes()); });
+  });
 
   fetch("/api/staff/session", { credentials: "same-origin" })
     .then(function (res) { return res.json(); })
