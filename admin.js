@@ -862,17 +862,37 @@
     error.textContent = message || "";
   }
 
+  function formatSmsTime(hhmm) {
+    if (typeof hhmm !== "string") return "";
+    var match = /^(\d{2}):(\d{2})$/.exec(hhmm.trim());
+    if (!match) return "";
+    if (lang() === "fr") return Number(match[1]) + "h" + match[2];
+    return match[1] + ":" + match[2];
+  }
+
+  function firstServiceSmsReminder(row) {
+    if (!row || row.status === "cancelled") return "";
+    if (row.time !== "17:00" && row.time !== "17:30") return "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date || "")) return "";
+    var day = weekdayIndex(row.date);
+    if (day !== 5 && day !== 6) return "";
+    if (lang() === "fr") {
+      return " Petit rappel : le vendredi et samedi, le premier service est d'une durée de 2 heures. Votre table sera donc réservée jusqu'à " + (row.time === "17:00" ? "19h00" : "19h30") + ".";
+    }
+    return " Quick reminder: on Fridays and Saturdays, the first service lasts 2 hours. Your table is reserved until " + (row.time === "17:00" ? "19:00" : "19:30") + ".";
+  }
+
   function smsBody(row) {
     var when = row.date;
-    var time = formatTime(row.time);
+    var time = formatSmsTime(row.time);
     if (row.status === "cancelled") {
       return lang() === "fr"
         ? "Bonjour " + row.name + ", votre demande de réservation au Restaurant Bali-Lotus pour le " + when + " à " + time + " a dû être refusée car nous n'avons plus de table disponible à cette heure. N'hésitez pas à nous appeler au 418 656-6667 pour trouver un autre moment."
         : "Hi " + row.name + ", your reservation request at Restaurant Bali-Lotus for " + when + " at " + time + " had to be declined because we no longer have a table available at that time. Please feel free to call us at 418 656-6667 to find another time.";
     }
-    return lang() === "fr"
+    return (lang() === "fr"
       ? "Bonjour " + row.name + ", votre réservation Bali Lotus " + row.confirmationCode + " est acceptée pour le " + when + " à " + time + ", " + row.partySize + " personne(s)."
-      : "Hello " + row.name + ", your Bali Lotus reservation " + row.confirmationCode + " is accepted for " + when + " at " + time + ", party of " + row.partySize + ".";
+      : "Hello " + row.name + ", your Bali Lotus reservation " + row.confirmationCode + " is accepted for " + when + " at " + time + ", party of " + row.partySize + ".") + firstServiceSmsReminder(row);
   }
 
   function smsHref(row) {
