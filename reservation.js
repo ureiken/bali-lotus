@@ -151,6 +151,7 @@
     if (key === "date") return t("Veuillez choisir une date.", "Please choose a date.");
     if (key === "date_blocked" || key === "blocked_date") return closedMessage("blocked_date");
     if (key === "time") return t("Veuillez choisir une heure.", "Please choose a time.");
+    if (key === "blocked_slot") return t("Cette heure n'est plus disponible. Veuillez en choisir une autre ou appeler le 418 656-6667.", "That time is no longer available. Please choose another time or call 418 656-6667.");
     if (key === "challenge_missing") return t("La question de vérification est manquante. Actualisez-la et réessayez.", "The verification question is missing. Refresh it and try again.");
     if (key === "challenge_expired") return t("La question de vérification a expiré. Actualisez-la et réessayez.", "The verification question has expired. Refresh it and try again.");
     if (key === "challenge_too_fast") return t("Veuillez patienter un instant avant d'envoyer la demande.", "Please wait a moment before sending the request.");
@@ -508,6 +509,10 @@
       return t("Fermé exceptionnellement ce jour-là. Veuillez choisir une autre date ou appeler au 418 656-6667.",
         "Exceptionally closed that day. Please choose another date or call 418 656-6667.");
     }
+    if (reason === "blocked_slots") {
+      return t("Aucune heure n'est disponible ce jour-là. Veuillez choisir une autre date ou appeler au 418 656-6667.",
+        "No times are available that day. Please choose another date or call 418 656-6667.");
+    }
     if (reason === "holiday") return t("Fermé pour les Fêtes.", "Closed for the holidays.");
     if (reason === "weekly_closed") return t("Fermé le lundi et le mardi.", "Closed Mondays & Tuesdays.");
     if (reason === "past") return t("Cette date est déjà passée.", "That date has already passed.");
@@ -646,6 +651,7 @@
         state.closed = !!data.closed || !state.slots.length;
         state.reason = data.reason || (state.slots.length ? null : "weekly_closed");
         if (data.reason === "blocked_date" || data.reason === "date_blocked") { state.closed = true; if (data.guestMessage != null) blockedDates[requested] = data.guestMessage || ""; renderCalendar(); }
+        if (data.reason === "blocked_slots") state.closed = true;
         if (data.reason === "holiday" || data.reason === "weekly_closed" || data.reason === "past" || data.reason === "same_day_cutoff" || data.reason === "too_far_ahead") state.closed = true;
         renderSlots();
       })
@@ -869,6 +875,10 @@
               if (data.guestMessage != null) blockedDates[state.date] = data.guestMessage || "";
               state.closed = true; state.reason = "blocked_date"; state.slots = [];
               renderCalendar(); renderSlots();
+            }
+            if (serverField === "time" && data.error === "blocked_slot") {
+              key = "blocked_slot";
+              loadSlots();
             }
             if (serverField === "phone") key = data.error === "missing_phone" ? "phone-missing" : "phone-invalid";
             if (serverField === "email") key = "email-invalid";

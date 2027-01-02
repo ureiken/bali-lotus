@@ -1377,9 +1377,13 @@ async function createReservation(env, req, ctx) {
     });
   }
   const blocked = await blockedDateRow(env, date);
-  if (blocked) {
+  if (isWholeDayBlocked(blocked)) {
     await auditReject("blocked_date");
     return blockedDateRejection(blocked);
+  }
+  if (blocked && (blockedSlotTimes(blocked) || []).includes(time)) {
+    await auditReject("blocked_slot");
+    return blockedSlotRejection();
   }
   if (time > "20:00" || !isBookableSlot(date, time, now)) {
     await auditReject("invalid_slot");
@@ -2554,13 +2558,67 @@ function isCalendarDate(value) {
 
 // Returns the blocked_dates row, or null. A missing table (migration 009 not yet
 // applied) behaves as "no blocked dates" so the rest of the API keeps working.
+function parseBlockedTimes(value) {
+  if (value == null || value === "") return null;
+  let parsed = value;
+  if (typeof value === "string") {
+    try { parsed = JSON.parse(value); } catch { return null; }
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return null;
+  const times = [...new Set(parsed.map((item) => String(item).trim()).filter((item) => /^\d{2}:\d{2}$/.test(item)))].sort();
+  return times.length ? times : null;
+}
+
+function blockedSlotTimes(row) {
+  return row ? parseBlockedTimes(row.times) : null;
+}
+
+function isWholeDayBlocked(row) {
+  return !!row && !blockedSlotTimes(row);
+}
+
+function allOnlineSlotsBlocked(date, row) {
+  const times = blockedSlotTimes(row);
+  if (!row) return false;
+  if (!times) return true;
+  const slots = slotsForDate(date).slots || [];
+  return slots.length > 0 && slots.every((slot) => times.includes(slot));
+}
+
+function normalizeBlockedTimes(date, times) {
+  if (times == null) return { ok: true, times: null };
+  if (!Array.isArray(times)) return { ok: false };
+  if (times.length === 0) return { ok: true, times: null };
+  const allowed = slotsForDate(date).slots || [];
+  const unique = [...new Set(times.map((item) => String(item).trim()))];
+  if (!unique.length || unique.some((time) => !allowed.includes(time))) return { ok: false };
+  unique.sort();
+  return { ok: true, times: unique };
+}
+
+function blockedSlotRejection() {
+  return json(409, {
+    error: "blocked_slot",
+    field: "time",
+    message: {
+      fr: "Cette heure n'est plus disponible. Veuillez en choisir une autre ou appeler le 418 656-6667.",
+      en: "That time is no longer available. Please choose another time or call 418 656-6667.",
+    },
+  });
+}
+
 async function blockedDateRow(env, date) {
   if (!isCalendarDate(date)) return null;
   try {
-    const rows = await all(env, "select date, reason, guest_message, created_at from blocked_dates where date = ?", [date]);
+    const rows = await all(env, "select date, reason, guest_message, created_at, times from blocked_dates where date = ?", [date]);
     return rows[0] || null;
   } catch (error) {
-    if (/no such table/i.test(String(error?.message || error))) return null;
+    const message = String(error?.message || error);
+    if (/no such table/i.test(message)) return null;
+    if (/no such column/i.test(message)) {
+      const rows = await all(env, "select date, reason, guest_message, created_at from blocked_dates where date = ?", [date]);
+      return rows[0] || null;
+    }
     throw error;
   }
 }
@@ -2571,6 +2629,7 @@ function adminBlockedDate(row) {
     reason: row.reason ?? "",
     guestMessage: row.guest_message ?? "",
     createdAt: isoFromStored(row.created_at),
+    times: blockedSlotTimes(row),
   };
 }
 
@@ -2596,17 +2655,28 @@ function blockedDateRejection(row) {
 async function listPublicBlockedDates(env) {
   let rows = [];
   try {
-    rows = await all(env, "select date, guest_message from blocked_dates order by date asc");
+    rows = await all(env, "select date, guest_message, times from blocked_dates order by date asc");
   } catch (error) {
-    if (!/no such table/i.test(String(error?.message || error))) throw error;
+    const message = String(error?.message || error);
+    if (/no such column/i.test(message)) {
+      rows = await all(env, "select date, guest_message from blocked_dates order by date asc");
+    } else if (!/no such table/i.test(message)) {
+      throw error;
+    }
   }
-  return json(200, { blockedDates: rows.map((row) => ({ date: row.date, guestMessage: row.guest_message ?? "" })) });
+  return json(200, { blockedDates: rows.filter((row) => isWholeDayBlocked(row)).map((row) => ({ date: row.date, guestMessage: row.guest_message ?? "" })) });
 }
 
 async function listAdminBlockedDates(env, req) {
   const denied = await requireStaff(env, req);
   if (denied) return denied;
-  const rows = await all(env, "select date, reason, guest_message, created_at from blocked_dates order by date asc");
+  let rows;
+  try {
+    rows = await all(env, "select date, reason, guest_message, created_at, times from blocked_dates order by date asc");
+  } catch (error) {
+    if (!/no such column/i.test(String(error?.message || error))) throw error;
+    rows = await all(env, "select date, reason, guest_message, created_at from blocked_dates order by date asc");
+  }
   return json(200, { blockedDates: rows.map(adminBlockedDate) });
 }
 
@@ -2636,12 +2706,15 @@ async function saveAdminBlockedDate(env, req) {
   const guestMessage = blockedDateText(body.guestMessage !== undefined ? body.guestMessage : body.guest_message);
   if (reason === null) return json(400, { error: "invalid_reason", field: "reason" });
   if (guestMessage === null) return json(400, { error: "invalid_guest_message", field: "guestMessage" });
+  const normalized = normalizeBlockedTimes(date, body.times === undefined ? null : body.times);
+  if (!normalized.ok) return json(400, { error: "invalid_times", field: "times" });
+  const storedTimes = normalized.times == null ? null : JSON.stringify(normalized.times);
   const before = await blockedDateRow(env, date);
   const createdAt = nowIso();
   await run(
     env,
-    "insert into blocked_dates (date, reason, guest_message, created_at) values (?, ?, ?, ?) on conflict(date) do update set reason = excluded.reason, guest_message = excluded.guest_message",
-    [date, reason, guestMessage, createdAt],
+    "insert into blocked_dates (date, reason, guest_message, created_at, times) values (?, ?, ?, ?, ?) on conflict(date) do update set reason = excluded.reason, guest_message = excluded.guest_message, times = excluded.times",
+    [date, reason, guestMessage, createdAt, storedTimes],
   );
   const saved = await blockedDateRow(env, date);
   await writeAudit(env, {
@@ -2650,9 +2723,9 @@ async function saveAdminBlockedDate(env, req) {
     action: before ? "block_date_update" : "block_date",
     actor: "staff",
     source: "admin",
-    snapshot: { date, reason, guest_message: guestMessage, created_at: saved?.created_at ?? createdAt },
+    snapshot: { date, reason, guest_message: guestMessage, created_at: saved?.created_at ?? createdAt, times: normalized.times },
     changedFields: before
-      ? { reason: { from: before.reason ?? "", to: reason }, guest_message: { from: before.guest_message ?? "", to: guestMessage } }
+      ? { reason: { from: before.reason ?? "", to: reason }, guest_message: { from: before.guest_message ?? "", to: guestMessage }, times: { from: blockedSlotTimes(before), to: normalized.times } }
       : null,
     createdAt,
   });
@@ -2704,7 +2777,7 @@ export default {
         const cutoff = isSameDayOnlineCutoff(date, now);
         const tooFar = isBeyondOnlineWindow(date, now);
         const blocked = info.ok ? await blockedDateRow(env, date) : null;
-        if (blocked) {
+        if (isWholeDayBlocked(blocked)) {
           return json(200, {
             date,
             today,
@@ -2715,14 +2788,18 @@ export default {
             slots: [],
           });
         }
-        const slots = info.closed || cutoff || tooFar ? [] : info.slots.filter((slot) => isBookableSlot(date, slot, now));
+        const blockedTimes = blockedSlotTimes(blocked);
+        let slots = info.closed || cutoff || tooFar ? [] : info.slots.filter((slot) => isBookableSlot(date, slot, now));
+        if (blockedTimes) slots = slots.filter((slot) => !blockedTimes.includes(slot));
+        const fullyBlocked = allOnlineSlotsBlocked(date, blocked) && !info.closed && date >= today && !cutoff && !tooFar;
         return json(200, {
           date,
           today,
           maxDate: maxOnlineDate(now),
-          closed: info.closed || date < today || cutoff || tooFar,
-          reason: date < today ? "past" : tooFar ? "too_far_ahead" : cutoff && !info.closed ? "same_day_cutoff" : info.reason,
-          slots,
+          closed: fullyBlocked || info.closed || date < today || cutoff || tooFar,
+          reason: fullyBlocked ? "blocked_slots" : date < today ? "past" : tooFar ? "too_far_ahead" : cutoff && !info.closed ? "same_day_cutoff" : info.reason,
+          guestMessage: fullyBlocked ? blockedDateGuestMessage(blocked) : undefined,
+          slots: fullyBlocked ? [] : slots,
         });
       }
       if (method === "POST" && path === "/api/reservations") return createReservation(env, req, ctx);
@@ -2785,6 +2862,10 @@ export {
   getAdminAlertRecipients,
   hasUrlLikeText,
   slotsForDate,
+  parseBlockedTimes,
+  normalizeBlockedTimes,
+  isWholeDayBlocked,
+  allOnlineSlotsBlocked,
   isBookableSlot,
   isManualSlot,
   SAME_DAY_CUTOFF,
